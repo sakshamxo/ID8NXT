@@ -39,9 +39,9 @@
   --spacing-card: clamp(0.55rem, 1.25vh, 1.14rem);
   --spacing-quality: clamp(0.48rem, 1.04vh, 0.95rem);
   --spacing-cell: clamp(0.45rem, 0.8vw, 1.15rem);
-  --spacing-row: clamp(2.7rem, 5.4vh, 4rem);
+  --spacing-row: clamp(2rem, 5.4vh, 4rem);
   --spacing-trend: 320px;
-  --spacing-spark: clamp(1.6rem, 3.5vh, 2.25rem);
+  --spacing-spark: clamp(1.1rem, 3.5vh, 2.25rem);
   --spacing-tooltip: min(16rem, 100cqi);
   --breakpoint-wide: 43.01rem;
   --animate-trace: trace 190ms ease-out;
@@ -522,7 +522,7 @@
     min-height: 0;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    overflow: hidden;
+    overflow-y: auto;
   }
   .app > main > .panel:not(.quality) > table {
     min-height: 0;
