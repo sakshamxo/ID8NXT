@@ -52,7 +52,7 @@ it('scales errors together and latency per service from zero', () => {
       Math.max(...row.latencyTrend.points.map((p) => p.value ?? 0)),
     );
   }
-  expect(sparkY(0, 0)).toBe(27);
-  expect(sparkY(0, max)).toBe(27);
-  expect(sparkY(max, max)).toBe(5);
+  expect(sparkY(0, 0, 32)).toBe(27);
+  expect(sparkY(0, max, 40)).toBe(35);
+  expect(sparkY(max, max, 40)).toBe(5);
 });

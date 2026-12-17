@@ -40,6 +40,7 @@
   --spacing-quality: clamp(0.48rem, 1.04vh, 0.95rem);
   --spacing-cell: clamp(0.45rem, 0.8vw, 1.15rem);
   --spacing-row: clamp(2.7rem, 5.4vh, 4rem);
+  --spacing-trend: 320px;
   --spacing-spark: clamp(1.6rem, 3.5vh, 2.25rem);
   --spacing-tooltip: min(16rem, 100cqi);
   --breakpoint-wide: 43.01rem;

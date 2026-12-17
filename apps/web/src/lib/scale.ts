@@ -5,4 +5,8 @@ import type { Point } from '../types.js';
 export const errorCeiling = (days: Day[]) =>
   Math.max(0, ...days.map((d) => dailyErrorRate(d) ?? 0));
 export const latencyCeiling = (points: Point[]) => Math.max(0, ...points.map((p) => p.value ?? 0));
-export const sparkY = (value: number, max: number) => (max === 0 ? 27 : 27 - (value * 22) / max);
+export function sparkY(value: number, max: number, height: number) {
+  const padding = 5;
+  const fraction = max === 0 ? 0 : value / max;
+  return height - padding - fraction * (height - 2 * padding);
+}

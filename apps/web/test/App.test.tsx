@@ -18,6 +18,18 @@ function mount(query = '', payload: unknown = snapshot) {
     return Response.json(usage(source, selection));
   });
   vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(
+        private notify: (entries: { contentRect: { width: number; height: number } }[]) => void,
+      ) {}
+      observe() {
+        this.notify([{ contentRect: { width: 120, height: 32 } }]);
+      }
+      disconnect() {}
+    },
+  );
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   render(
     <QueryClientProvider client={client}>

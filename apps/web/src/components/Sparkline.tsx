@@ -1,14 +1,39 @@
+import { useElementWidth } from '../hooks/useElementWidth.js';
 import { sparkY } from '../lib/scale.js';
 import type { Chart } from '../types.js';
-export function Sparkline({ points: samples, label, max }: Chart) {
-  if (!samples.some((s) => s.value !== null)) return <span>No readings</span>;
-  const step = 150 / samples.length;
+
+const radius = 2.5;
+
+export function Sparkline(chart: Chart) {
+  const { ref, width, height } = useElementWidth();
+  const hasReadings = chart.points.some((p) => p.value !== null);
+  return (
+    <div ref={ref} className="h-10 w-full max-w-trend lg:max-w-none lg:h-spark">
+      {!hasReadings ? (
+        <span>No readings</span>
+      ) : (
+        width > 2 * radius &&
+        height > 2 * radius && <Plot {...chart} width={width} height={height} />
+      )}
+    </div>
+  );
+}
+
+function Plot({
+  points: samples,
+  label,
+  max,
+  width,
+  height,
+}: Chart & { width: number; height: number }) {
+  // Keep the first and last markers inside the chart even in narrow table cells.
+  const step = (width - 2 * radius) / samples.length;
   const points = samples.map((s, i) =>
     s.value === null
       ? null
       : {
-          x: (i + 0.5) * step,
-          y: sparkY(s.value, max),
+          x: radius + (i + 0.5) * step,
+          y: sparkY(s.value, max, height),
           flag: s.flag,
         },
   );
@@ -18,16 +43,21 @@ export function Sparkline({ points: samples, label, max }: Chart) {
 
   return (
     <svg
-      className="w-full h-10 lg:h-spark motion-safe:animate-trace"
+      className="w-full h-full motion-safe:animate-trace"
       role="img"
       aria-label={label}
-      viewBox="0 0 150 32"
-      preserveAspectRatio="none"
+      viewBox={`0 0 ${width} ${height}`}
     >
       {samples.map(
         (d, i) =>
           d.weekend && (
-            <rect key={d.date} x={i * step} width={step} height="32" className="fill-weekend" />
+            <rect
+              key={d.date}
+              x={radius + i * step}
+              width={step}
+              height={height}
+              className="fill-weekend"
+            />
           ),
       )}
       <path
@@ -35,7 +65,7 @@ export function Sparkline({ points: samples, label, max }: Chart) {
         d={path}
         fill="none"
         vectorEffect="non-scaling-stroke"
-        strokeWidth="1.7"
+        strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"
       />
@@ -48,7 +78,7 @@ export function Sparkline({ points: samples, label, max }: Chart) {
               className={p.flag ? 'flagged fill-flag' : 'fill-accent'}
               cx={p.x}
               cy={p.y}
-              r="2.2"
+              r={radius}
             />
           ),
       )}
