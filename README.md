@@ -1,2 +1,34 @@
-# ID8NXT
-Take home Project
+# ID8NXT service usage
+
+This phase provides the shared calculations and a read-only API for the October 1–30, 2026 historical snapshot. There is no web app yet. The API loads `data/service-usage.json` once at startup. There is no refresh, freshness check or built-in authentication. In production this internal tool would sit behind company SSO.
+
+## Run locally
+
+Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. The start script builds both workspaces and runs one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening. The runtime needs the JSON file at its repository-relative location.
+
+| Environment    | Default | Meaning                                 |
+| -------------- | ------- | --------------------------------------- |
+| PORT           | 3000    | Listener port                           |
+| LOG_LEVEL      | info    | Pino log level or silent                |
+| API_RATE_LIMIT | 120     | Requests per IP per window, per process |
+| API_WINDOW_MS  | 60000   | Rate limit window in milliseconds       |
+
+## HTTP
+
+- [GET /healthz](http://localhost:3000/healthz) reports snapshot readiness.
+- [GET /api/usage](http://localhost:3000/api/usage) defaults to all services and all 30 dates.
+- [Filtered example](http://localhost:3000/api/usage?service=search,ledger&from=2026-10-24&to=2026-10-30) selects two services and seven dates. The service filter accepts a comma-separated list of exact roster names. Dates are inclusive ISO calendar days within the snapshot. Either bound can be omitted. Unknown keys, repeated parameters, invalid names, invalid dates and reversed ranges return 400.
+
+Every response includes `X-Request-Id`. Errors use `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`.
+
+### Reading a response
+
+- `summary`, `days` and each ranked service's `summary` cover the full selection. Costs are integer cents, rates are percentages and latency is milliseconds. A null value means unavailable. Check coverage for partial totals.
+- `cards` and ranking signals use up to the last seven selected dates ending at `to`. A comparison may look back outside the selection for the same service seven calendar days earlier. Each metric needs six valid pairs per service to report a change. Short windows keep observed values. Rate deltas are percentage points. Peak latency compares the winning service with itself.
+- `issues` covers the selection and includes date-relevant ordering warnings. `roster` always includes all eight names. `heldIssues` always carries the unconfirmed identity and cost with complete raw source rows, even outside the filters. When rendering both issue lists, deduplicate by code and source indices.
+
+See [the audit](ANALYSIS.md) for worked examples and [policy.ts](packages/shared/src/policy.ts) for the alert rule.
+
+## Verify
+
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. Use `npm run format` to apply Prettier.

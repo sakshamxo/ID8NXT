@@ -1,0 +1,6 @@
+data/
+package-lock.json
+**/dist/
+coverage/
+ANALYSIS.md
+AGENTS.md
