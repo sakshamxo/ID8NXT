@@ -1,5 +1,5 @@
-import { CalendarDays, History } from 'lucide-react';
-import { usage, type UsageResponse, type Service } from '@id8nxt/shared';
+import { History } from 'lucide-react';
+import { usage, type UsageResponse } from '@id8nxt/shared';
 import { useUsage } from '../hooks/useUsage.js';
 import { useServiceFilter } from '../hooks/useServiceFilter.js';
 import { Filter } from '../features/filter/Filter.js';
@@ -8,29 +8,39 @@ import { KpiCards } from '../features/overview/KpiCards.js';
 import { ServiceTable } from '../features/services/ServiceTable.js';
 import { QualityStrip } from '../features/quality/QualityStrip.js';
 import { SkeletonBlock } from '../components/SkeletonBlock.js';
-import { date, range } from '../lib/format.js';
-function Dashboard({ data, selected }: { data: UsageResponse; selected: Service[] }) {
+import { DateFilter } from '../features/filter/DateFilter.js';
+import { date } from '../lib/format.js';
+function Dashboard({
+  data,
+  filter,
+}: {
+  data: UsageResponse;
+  filter: ReturnType<typeof useServiceFilter>;
+}) {
+  const { selected } = filter;
   const filtered = selected.length !== data.roster.length;
   const view = filtered
     ? usage(
         { bounds: data.snapshot, days: data.days, issues: data.issues },
-        { ...data.snapshot, services: selected },
+        { ...data.selection, services: selected },
       )
     : data;
   return (
     <>
       <DecisionLine view={view} />
-      <KpiCards cards={view.cards} weekDays={view.ranking[0]?.week.coverage.expected ?? 0} />
-      <ServiceTable view={view} data={data} />
+      <KpiCards view={view} />
+      <ServiceTable view={view} data={data} q={filter.q} search={filter.search} />
       <QualityStrip data={data} />
     </>
   );
 }
 
 export function App() {
-  const filter = useServiceFilter();
-  const { data, isError, refetch, isFetching } = useUsage();
-  const cards = data?.cards;
+  const full = useUsage();
+  const bounds = full.data?.snapshot;
+  const filter = useServiceFilter(bounds);
+  const scoped = useUsage(filter.range, !!filter.range);
+  const { data, isError, refetch, isFetching } = filter.range ? scoped : full;
   return (
     <>
       <a
@@ -45,10 +55,10 @@ export function App() {
             <img src="/pulse.svg" width="32" height="32" alt="" />
             <h1>Service health</h1>
           </div>
-          {data && (
+          {bounds && (
             <div className="snapshot flex items-center flex-wrap gap-2">
-              <time className="font-semibold tracking-tight" dateTime={data.snapshot.to}>
-                {date(data.snapshot.to, true)}
+              <time className="font-semibold tracking-tight" dateTime={bounds.to}>
+                {date(bounds.to, true)}
               </time>
               <span className="inline-flex items-center gap-1 rounded-tag bg-muted text-sub py-1 px-2">
                 <History size={14} aria-hidden />
@@ -56,14 +66,13 @@ export function App() {
               </span>
             </div>
           )}
-          {cards && (
-            <div className="period flex items-center gap-2 font-medium text-sm">
-              <CalendarDays className="text-sub" size={16} aria-hidden />
-              <span>
-                {range(cards.from, cards.to)} <span className="text-sub">vs</span>{' '}
-                {range(cards.priorFrom, cards.priorTo)}
-              </span>
-            </div>
+          {bounds && (
+            <DateFilter
+              bounds={bounds}
+              selected={filter.range ?? bounds}
+              cards={data?.cards}
+              apply={filter.setRange}
+            />
           )}
           <Filter selected={filter.selected} apply={filter.apply} />
         </div>
@@ -87,7 +96,7 @@ export function App() {
             </button>
           </div>
         ) : data ? (
-          <Dashboard data={data} selected={filter.selected} />
+          <Dashboard data={data} filter={filter} />
         ) : (
           <SkeletonBlock />
         )}

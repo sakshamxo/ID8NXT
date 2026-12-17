@@ -1,7 +1,27 @@
-import { trendSeries, type Issue, type UsageResponse } from '@id8nxt/shared';
+import {
+  trendSeries,
+  policy,
+  shift,
+  type Bounds,
+  type Issue,
+  type UsageResponse,
+} from '@id8nxt/shared';
 import type { Chart, Ranked } from '../types.js';
-import { date, deltaMs, deltaPP, ms, count, show, dollars, rate, missing } from './format.js';
+import {
+  date,
+  deltaMs,
+  deltaPP,
+  ms,
+  count,
+  show,
+  dollars,
+  rate,
+  missing,
+  number,
+} from './format.js';
 import { latencyCeiling } from './scale.js';
+export const shortWindowMessage = 'Not enough data for a weekly comparison';
+export const hasTwoWeeks = ({ from, to }: Bounds) => shift(from, policy.weekDays * 2 - 1) <= to;
 const shortNames: Partial<Record<Issue['code'], string>> = {
   'invalid-p95': 'p95 missing',
   'missing-day': 'Day missing',
@@ -16,10 +36,18 @@ function noteFor(issue: Issue) {
 
 export function toServiceView(row: Ranked, view: UsageResponse, errorMax: number) {
   const { week, service, comparison, status } = row;
-  const series = trendSeries(view.days, view.selection, view.cards.from, service, row.reasons);
+  const comparable = hasTwoWeeks(view.selection);
+  const series = trendSeries(
+    view.days,
+    view.selection,
+    view.cards.from,
+    service,
+    comparable ? row.reasons : [],
+  );
   const notes = view.issues.filter((i) => i.service === service).map(noteFor);
   const pairs = Math.min(comparison.errors.pairs, comparison.latency.pairs);
-  if (pairs < week.coverage.expected)
+  if (!comparable) notes.unshift(shortWindowMessage);
+  else if (pairs < week.coverage.expected)
     notes.push(missing(week.coverage.expected - pairs) + ' in comparison');
   function chart(field: 'errors' | 'latency'): Chart {
     const title = field === 'errors' ? 'Error rate' : 'Daily p95';
@@ -46,14 +74,21 @@ export function toServiceView(row: Ranked, view: UsageResponse, errorMax: number
   }
   return {
     service,
-    status,
+    status: comparable ? status : ('insufficient' as const),
+    labels: serviceLabels(week.coverage.expected),
     requests: show(week.requests, count),
     errors: show(week.errorRatePct, rate),
-    errorChange:
-      comparison.errors.delta === null ? 'Not enough data' : deltaPP(comparison.errors.delta),
+    errorChange: !comparable
+      ? ''
+      : comparison.errors.delta === null
+        ? 'Not enough data'
+        : deltaPP(comparison.errors.delta),
     latency: show(week.medianDailyP95, ms),
-    latencyChange:
-      comparison.latency.delta === null ? 'Not enough data' : deltaMs(comparison.latency.delta),
+    latencyChange: !comparable
+      ? ''
+      : comparison.latency.delta === null
+        ? 'Not enough data'
+        : deltaMs(comparison.latency.delta),
     spend: show(week.costCents, dollars),
     errorTrend: chart('errors'),
     latencyTrend: chart('latency'),
@@ -61,14 +96,17 @@ export function toServiceView(row: Ranked, view: UsageResponse, errorMax: number
   };
 }
 export type ServiceView = ReturnType<typeof toServiceView>;
-export const labels = {
-  service: 'Service',
-  status: 'Status',
-  requests: 'Requests · 7d',
-  errors: 'Error rate · 7d',
-  errorTrend: 'Error trend',
-  latency: 'Median p95 · 7d',
-  latencyTrend: 'p95 trend',
-  spend: 'Spend · 7d',
-  notes: 'Data notes',
-};
+export function serviceLabels(days: number) {
+  const suffix = ' · ' + number(days) + 'd';
+  return {
+    service: 'Service',
+    status: 'Status',
+    requests: 'Requests' + suffix,
+    errors: 'Error rate' + suffix,
+    errorTrend: 'Error trend',
+    latency: 'Median p95' + suffix,
+    latencyTrend: 'p95 trend',
+    spend: 'Spend' + suffix,
+    notes: 'Data notes',
+  };
+}

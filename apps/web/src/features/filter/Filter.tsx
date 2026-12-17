@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFilterMenu } from '../../hooks/useFilterMenu.js';
 import { ChevronDown, ListFilter } from 'lucide-react';
 import { roster, type Service } from '@id8nxt/shared';
 import { number } from '../../lib/format.js';
@@ -9,24 +9,7 @@ export function Filter({
   selected: Service[];
   apply: (selected: Service[]) => void;
 }) {
-  const [draft, setDraft] = useState<Service[] | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const root = useRef<HTMLDivElement>(null);
-  function close() {
-    setDraft(null);
-    trigger.current?.focus();
-  }
-  useEffect(() => {
-    const outside = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) setDraft(null);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, []);
+  const { draft, setDraft, trigger, root, close } = useFilterMenu<Service[]>();
   return (
     <div
       className="filter relative"
@@ -39,7 +22,6 @@ export function Filter({
         className="filter-button flex items-center justify-between gap-3 rounded-control font-medium bg-surface px-3.5 py-2 border border-control hover:bg-hover hover:text-accent hover:border-accent aria-expanded:bg-hover aria-expanded:text-accent aria-expanded:border-accent"
         type="button"
         aria-labelledby="filter-label selection"
-
         aria-expanded={!!draft}
         aria-controls={draft ? 'service-options' : undefined}
         ref={trigger}

@@ -1,42 +1,65 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-
 import { z } from 'zod';
-import { serviceListSchema, roster, type Service } from '@id8nxt/shared';
+import { createUsageQuerySchema, roster, type Bounds, type Service } from '@id8nxt/shared';
 
-const filterSchema = z.strictObject({ service: serviceListSchema.optional() });
+const searchSchema = z.string().trim().default('');
+export function parseFilters(query: string, bounds: Bounds) {
+  const params = new URLSearchParams(query);
+  const fields = Object.fromEntries(params);
+  if (Object.keys(fields).length !== params.size) return null;
+  const { q, ...selection } = fields;
+  const parsed = createUsageQuerySchema(bounds).safeParse(selection);
+  if (!parsed.success) return null;
+  return { ...parsed.data, q: searchSchema.parse(q) };
+}
 function subscribe(notify: () => void) {
   window.addEventListener('popstate', notify);
   return () => window.removeEventListener('popstate', notify);
 }
-function navigate(services: Service[], replace = false) {
+function navigate(changes: Record<string, string>, replace = false) {
   const url = new URL(location.href);
-  url.search = services.length === roster.length ? '' : '?service=' + services.join(',');
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  url.search = url.searchParams.toString().replaceAll('%2C', ',');
   if (replace) history.replaceState(null, '', url);
   else history.pushState(null, '', url);
   window.dispatchEvent(new Event('popstate'));
 }
-export function useServiceFilter() {
+export function useServiceFilter(bounds?: Bounds) {
   const query = useSyncExternalStore(subscribe, () => location.search);
-  const params = new URLSearchParams(query);
-  const parsed = filterSchema.safeParse(Object.fromEntries(params));
-  const invalid = !parsed.success || params.getAll('service').length > 1;
+  const parsed = bounds ? parseFilters(query, bounds) : undefined;
+  const invalid = parsed === null;
   const [notice, setNotice] = useState(false);
   useEffect(() => {
     if (invalid) {
-      navigate(roster, true);
+      history.replaceState(null, '', location.pathname + location.hash);
+      window.dispatchEvent(new Event('popstate'));
       setNotice(true);
     }
   }, [invalid]);
-  const selected =
-    invalid || !parsed.data?.service
-      ? roster
-      : roster.filter((name) => parsed.data.service?.includes(name));
+  const range =
+    parsed && (parsed.from !== bounds?.from || parsed.to !== bounds.to)
+      ? { from: parsed.from, to: parsed.to }
+      : undefined;
   return {
-    selected,
+    selected: parsed?.services ?? roster,
+    range,
+    q: parsed?.q ?? '',
     notice,
     apply: (next: Service[]) => {
       setNotice(false);
-      navigate(next);
+      navigate({ service: next.length === roster.length ? '' : next.join(',') });
+    },
+    setRange: ({ from, to }: Bounds) => {
+      setNotice(false);
+      const full = from === bounds?.from && to === bounds.to;
+      navigate({ from: full ? '' : from, to: full ? '' : to });
+    },
+    search: (q: string) => {
+      setNotice(false);
+      navigate({ q: q.trim() }, true);
     },
   };
 }

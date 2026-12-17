@@ -1,22 +1,36 @@
 import { errorCeiling } from '../../lib/scale.js';
 import { useSyncExternalStore } from 'react';
-import type { UsageResponse } from '@id8nxt/shared';
+import { regions, type UsageResponse } from '@id8nxt/shared';
 import { Panel } from '../../components/Panel.js';
 import { StatusBadge } from '../../components/StatusBadge.js';
-import { toServiceView, labels } from '../../lib/viewModel.js';
+import { toServiceView, hasTwoWeeks } from '../../lib/viewModel.js';
 import { range, number } from '../../lib/format.js';
 import { ServiceRow } from './ServiceRow.js';
 import { ServiceCard } from './ServiceCard.js';
 
+import { ServiceSearch } from '../filter/ServiceSearch.js';
 const compact = window.matchMedia?.('(width < 64rem)');
 function subscribe(notify: () => void) {
   compact?.addEventListener('change', notify);
   return () => compact?.removeEventListener('change', notify);
 }
-export function ServiceTable({ view, data }: { view: UsageResponse; data: UsageResponse }) {
+export function ServiceTable({
+  view,
+  data,
+  q,
+  search,
+}: {
+  view: UsageResponse;
+  data: UsageResponse;
+  q: string;
+  search: (q: string) => void;
+}) {
   const mobile = useSyncExternalStore(subscribe, () => compact?.matches ?? false);
   const errorMax = errorCeiling(data.days);
-  const rows = view.ranking.map((row) => toServiceView(row, view, errorMax));
+  const term = q.toLowerCase();
+  const rows = view.ranking
+    .filter(({ service }) => service.includes(term) || regions[service].includes(term))
+    .map((row) => toServiceView(row, view, errorMax));
   const { selection: snapshot } = view;
   const legend = (
     <div className="legend flex flex-wrap items-center gap-x-5 gap-y-1 text-sub text-[.8rem]">
@@ -25,10 +39,12 @@ export function ServiceTable({ view, data }: { view: UsageResponse; data: UsageR
         <i className="size-3.5 border border-line bg-weekend rounded-sm" />
         Weekend
       </span>
-      <span className="inline-flex items-center gap-1.5">
-        <i className="size-2 rounded-full bg-flag" />
-        Flagged day
-      </span>
+      {hasTwoWeeks(snapshot) && (
+        <span className="inline-flex items-center gap-1.5">
+          <i className="size-2 rounded-full bg-flag" />
+          Flagged day
+        </span>
+      )}
     </div>
   );
   return (
@@ -42,9 +58,25 @@ export function ServiceTable({ view, data }: { view: UsageResponse; data: UsageR
           </span>
         </>
       }
-      summary={legend}
+      summary={
+        <>
+          <ServiceSearch q={q} search={search} />
+          {legend}
+        </>
+      }
     >
-      {mobile ? (
+      {!rows.length ? (
+        <div className="border-t border-line px-panel py-5 text-center">
+          <p role="status">No services match '{q}'</p>
+          <button
+            type="button"
+            className="font-medium text-accent hover:underline"
+            onClick={() => search('')}
+          >
+            Clear search
+          </button>
+        </div>
+      ) : mobile ? (
         <>
           <ul className="index hidden grid-cols-2 gap-y-2.5 gap-x-4 border-t border-line px-4 py-2.5">
             {rows.map((r) => (
@@ -68,7 +100,7 @@ export function ServiceTable({ view, data }: { view: UsageResponse; data: UsageR
         >
           <thead className="bg-table">
             <tr>
-              {Object.values(labels).map((name) => (
+              {Object.values(rows[0]!.labels).map((name) => (
                 <th key={name} scope="col">
                   {name}
                 </th>

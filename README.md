@@ -18,7 +18,9 @@ Keep `TRUST_PROXY=0` for local and direct connections. The limiter uses the sock
 
 ## Dashboard
 
-Open the service selector, choose any combination and apply the filter. [Search and ledger](http://localhost:3000/?service=search,ledger) is a shareable example. The browser fetches and validates the full snapshot once. A filter recomputes the weekly cards and ranking locally with the shared functions. The quality strip still covers the whole file. Invalid URL filters reset to the full view with a notice.
+Open the service selector, choose any combination and apply the filter. [Search and ledger](http://localhost:3000/?service=search,ledger) is a shareable example. The browser fetches and validates the full snapshot once for calendar bounds. The calendar menu loads a selected date range from the API with inclusive `from` and `to` parameters. Its presets end on the snapshot date. Service selection recomputes weekly cards and ranking locally with the shared functions. The dashboard shows observed values without comparisons or stable labels for periods under 14 days.
+
+Search by service name or region using the list search box. It updates `q` after 150 ms without fetching data. Search affects only the list. Quality covers all services in the date range and always includes the two held records. Invalid URL filters reset to the full view with a notice.
 
 The charts share calendar dates and start at zero. Error rates share one scale across all services. Each service has its own latency scale. Pale bands mark weekends. A dot marks a day that worsened against the prior weekday in a triggered metric. Gaps indicate unknown values. The decision line describes traffic across the current selection. “Flat” means an absolute relative change below 0.5%. Onset is the start of the ongoing run of days when at least one triggered metric met its increase and ratio thresholds against the same weekday a week earlier. A day without qualifying evidence breaks the run.
 

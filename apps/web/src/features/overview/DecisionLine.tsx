@@ -1,8 +1,16 @@
+import { hasTwoWeeks, shortWindowMessage } from '../../lib/viewModel.js';
 import { trendSeries, worseningOnset, type UsageResponse } from '@id8nxt/shared';
 import { TriangleAlert, Check, Info } from 'lucide-react';
 import type { Ranked } from '../../types.js';
 import { show, rate, ms, ratio, date, changePct } from '../../lib/format.js';
 export function DecisionLine({ view }: { view: UsageResponse }) {
+  if (!hasTwoWeeks(view.selection))
+    return (
+      <p role="status" className="decision caution">
+        <Info aria-hidden />
+        {shortWindowMessage}
+      </p>
+    );
   const lead = view.ranking[0];
   if (!lead)
     return (

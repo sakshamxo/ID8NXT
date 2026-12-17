@@ -11,7 +11,12 @@ const source = cleanSnapshot(records);
 const snapshot = usage(source, createUsageQuerySchema(source.bounds).parse({}));
 function mount(query = '', payload: unknown = snapshot) {
   history.replaceState(null, '', '/' + query);
-  const fetch = vi.fn().mockImplementation(async () => Response.json(payload));
+  const fetch = vi.fn().mockImplementation(async (url: string) => {
+    const params = new URL(url, location.href).searchParams;
+    if (!params.size) return Response.json(payload);
+    const selection = createUsageQuerySchema(source.bounds).parse(Object.fromEntries(params));
+    return Response.json(usage(source, selection));
+  });
   vi.stubGlobal('fetch', fetch);
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   render(
@@ -137,4 +142,57 @@ it('reveals comparison details to keyboard users and dismisses on Escape', async
   expect(screen.getByRole('tooltip').textContent).toContain('9,890,466 → 9,891,400');
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it.each(['26', '24', '18'])(
+  'suppresses all comparisons for short ranges starting Oct %s',
+  async (day) => {
+    const dates = '?from=2026-10-' + day + '&to=2026-10-30';
+    const fetch = mount(dates);
+    const table = await screen.findByRole('table');
+    expect(fetch).toHaveBeenLastCalledWith('/api/usage' + dates);
+    const message = 'Not enough data for a weekly comparison';
+    const cards = screen.getAllByRole('article');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(cards).toHaveLength(4);
+    expect(rows).toHaveLength(8);
+    for (const el of [...cards, ...rows]) expect(el.textContent).toContain(message);
+    expect(screen.getByRole('status').textContent).toContain(message);
+    expect(screen.queryByText(/Stable|Worsening|vs prior week/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /comparison/ })).toBeNull();
+    expect(table.querySelectorAll('.flagged')).toHaveLength(0);
+    if (day === '26') expect(table.textContent).toContain('Requests · 5d');
+  },
+);
+it('uses bounded presets, preserves the service filter and restores comparisons at 14 days', async () => {
+  const user = userEvent.setup();
+  mount('?service=search');
+  const dateButton = await screen.findByRole('button', { name: /Date range/ });
+  await user.click(dateButton);
+  expect(screen.getByLabelText('From').getAttribute('min')).toBe(snapshot.snapshot.from);
+  expect(screen.getByLabelText('To').getAttribute('max')).toBe(snapshot.snapshot.to);
+  await user.click(screen.getByText('Last 14 days'));
+  await screen.findByRole('table');
+  expect(location.search).toBe('?service=search&from=2026-10-17&to=2026-10-30');
+  expect(screen.getByRole('status').textContent).toContain('Investigate search');
+  expect(screen.getAllByRole('rowheader')).toHaveLength(1);
+});
+it('searches the list by region without changing the decision or quality strip', async () => {
+  const user = userEvent.setup();
+  const fetch = mount('?q=EU-west');
+  await screen.findByRole('table');
+  expect(screen.getAllByRole('rowheader').map((r) => r.textContent)).toEqual(['reports']);
+  const quality = screen.getByRole('region', { name: 'Data quality' }).textContent;
+  const search = screen.getByRole('searchbox');
+  await user.clear(search);
+  await user.type(search, 'xyz');
+  expect(location.search).toBe('?q=EU-west');
+  await screen.findByText("No services match 'xyz'");
+  expect(location.search).toBe('?q=xyz');
+  expect(screen.getByText(/Investigate/)).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Data quality' }).textContent).toBe(quality);
+  await user.click(screen.getByText('Clear search'));
+  expect(screen.getAllByRole('rowheader')).toHaveLength(8);
+  expect(location.search).toBe('');
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

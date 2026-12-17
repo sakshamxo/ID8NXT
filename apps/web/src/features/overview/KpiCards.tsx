@@ -17,6 +17,7 @@ import {
   show,
 } from '../../lib/format.js';
 
+import { hasTwoWeeks, shortWindowMessage } from '../../lib/viewModel.js';
 type Metric = {
   title: string;
   icon: LucideIcon;
@@ -27,7 +28,10 @@ type Metric = {
   coverage: number;
   note?: string;
 };
-export function KpiCards({ cards, weekDays }: { cards: UsageResponse['cards']; weekDays: number }) {
+export function KpiCards({ view }: { view: UsageResponse }) {
+  const { cards } = view;
+  const weekDays = view.ranking[0]?.week.coverage.expected ?? 0;
+  const comparable = hasTwoWeeks(view.selection);
   const { observed: o, matched: m } = cards;
   const c = o.coverage;
   const metrics: Metric[] = [
@@ -75,20 +79,22 @@ export function KpiCards({ cards, weekDays }: { cards: UsageResponse['cards']; w
       {metrics.map(({ match, delta, coverage, note, ...card }) => {
         const expected = note ? weekDays : c.expected;
         const observedGap = missing(c.expected - coverage);
-        const gap = match ? missing(expected - match.pairs) : '';
+        const gap = comparable && match ? missing(expected - match.pairs) : '';
         const context = [note, observedGap || gap].filter(Boolean).join(' · ');
         const detail = card.format === count ? number : card.format;
-        const comparison = match
-          ? 'Matched prior → current: ' +
-            show(match.prior, detail) +
-            ' → ' +
-            show(match.current, detail) +
-            '. ' +
-            ratio(match.pairs, expected) +
-            ' weekday pairs.'
-          : '';
-        const change =
-          match?.delta == null
+        const comparison =
+          comparable && match
+            ? 'Matched prior → current: ' +
+              show(match.prior, detail) +
+              ' → ' +
+              show(match.current, detail) +
+              '. ' +
+              ratio(match.pairs, expected) +
+              ' weekday pairs.'
+            : '';
+        const change = !comparable
+          ? shortWindowMessage
+          : match?.delta == null
             ? 'Not enough data'
             : delta
               ? delta(match.delta) + ' vs prior week'
