@@ -13,16 +13,19 @@ export type Signal = {
   worseDays: number;
 };
 
-export function evaluate(signal: Signal, metric: 'errors' | 'latency') {
-  const { prior, current, pairs, worseDays } = signal;
-  if (pairs < policy.minPairs || prior === null || current === null) return 'insufficient' as const;
+export type Metric = 'errors' | 'latency';
+export function crossesThreshold(metric: Metric, prior: number, current: number) {
   const rule = policy[metric];
   // Tolerate only floating-point representation error at an inclusive boundary.
   const atLeast = (limit: number) =>
     current >= limit || limit - current <= Number.EPSILON * Math.abs(limit);
-  return worseDays >= policy.minWorseDays &&
-    atLeast(prior + rule.increase) &&
-    atLeast(prior * rule.ratio)
+  return atLeast(prior + rule.increase) && atLeast(prior * rule.ratio);
+}
+
+export function evaluate(signal: Signal, metric: Metric) {
+  const { prior, current, pairs, worseDays } = signal;
+  if (pairs < policy.minPairs || prior === null || current === null) return 'insufficient' as const;
+  return worseDays >= policy.minWorseDays && crossesThreshold(metric, prior, current)
     ? ('worse' as const)
     : ('clear' as const);
 }

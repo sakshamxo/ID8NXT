@@ -20,7 +20,7 @@ Keep `TRUST_PROXY=0` for local and direct connections. The limiter uses the sock
 
 Open the service selector, choose any combination and apply the filter. [Search and ledger](http://localhost:3000/?service=search,ledger) is a shareable example. The browser fetches and validates the full snapshot once. A filter recomputes the weekly cards and ranking locally with the shared functions. The quality strip still covers the whole file. Invalid URL filters reset to the full view with a notice.
 
-The charts share calendar dates and use independent vertical scales. Pale bands mark weekends. A dot marks a day that worsened against the prior weekday in a triggered metric. Gaps indicate unknown values. The decision line describes traffic across the current selection. “Flat” indicates that the matched percentage change rounds to zero at one decimal place.
+The charts share calendar dates and start at zero. Error rates share one scale across all services. Each service has its own latency scale. Pale bands mark weekends. A dot marks a day that worsened against the prior weekday in a triggered metric. Gaps indicate unknown values. The decision line describes traffic across the current selection. “Flat” means an absolute relative change below 0.5%. Onset is the start of the ongoing run of days when at least one triggered metric met its increase and ratio thresholds against the same weekday a week earlier. A day without qualifying evidence breaks the run.
 
 For hot reload, run `npm run dev:web` in a second terminal alongside `npm start`. Vite proxies `/api` to the Express port. Use the same `PORT` in both terminals if overriding the default. IBM Plex Sans is bundled locally. The SPA fallback handles HTML navigation outside the API and health routes.
 

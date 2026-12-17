@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   cleanSnapshot,
+  trendSeries,
+  worseningOnset,
   usage,
   createUsageQuerySchema,
   usageResponseSchema,
@@ -22,6 +24,22 @@ const snapshot = cleanSnapshot(raw);
 const usageQuerySchema = createUsageQuerySchema(snapshot.bounds);
 const view = usage(snapshot, usageQuerySchema.parse({}));
 const { days, issues, ranking, cards } = view;
+
+it('dates the current sustained deterioration using only triggered metrics and paired weekdays', () => {
+  const series = trendSeries(days, snapshot.bounds, cards.from, 'search', ['errors', 'latency']);
+  expect(worseningOnset(series, ['errors', 'latency'])).toBe('2026-10-21');
+  expect(worseningOnset(series, [])).toBeNull();
+  expect(worseningOnset(series.slice(0, 7), ['errors'])).toBeNull();
+  const gap = trendSeries(
+    days.filter((d) => d.date !== '2026-10-27'),
+    snapshot.bounds,
+    cards.from,
+    'search',
+    ['errors'],
+  );
+  expect(worseningOnset(gap, ['errors'])).toBe('2026-10-28');
+  expect(worseningOnset(gap.slice(0, 27), ['errors'])).toBeNull();
+});
 
 it('derives November bounds from a shifted canonical fixture, including gaps', () => {
   const shifted = raw

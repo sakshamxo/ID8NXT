@@ -92,10 +92,11 @@ export function QualityStrip({ data }: { data: UsageResponse }) {
   ];
   return (
     <Panel
+      compact
       id="quality"
       title={
         <>
-          <Database size={16} aria-hidden />
+          <Database className="text-accent" size={16} aria-hidden />
           Data quality
         </>
       }
@@ -106,10 +107,21 @@ export function QualityStrip({ data }: { data: UsageResponse }) {
         </p>
       }
     >
-      <ul className="grid">
+      <ul className="grid grid-cols-1 wide:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 lg:gap-y-1">
         {issues.map((i, n) => (
-          <li key={n} className={'flex items-start gap-2 ' + i.code}>
-            <Info aria-hidden size={14} />
+          <li
+            key={n}
+            className={'flex items-start gap-2 ' + (i.code === 'identity' ? 'col-span-full' : '')}
+          >
+            <Info
+              className={
+                i.action === 'quarantined' || i.code === 'invalid-cost'
+                  ? 'text-caution'
+                  : 'text-icon'
+              }
+              aria-hidden
+              size={14}
+            />
             <span>{detail(i)}</span>
           </li>
         ))}

@@ -30,7 +30,7 @@ export function AnimatedNumber({ value, format }: { value: number | null; format
     };
   }, [value]);
   return (
-    <strong className="value">
+    <strong className="value text-right leading-[1.22] tracking-[-0.04em]">
       <span aria-hidden>{value === null ? 'N/A' : format(value * fraction)}</span>
       <span className="sr-only">{show(value, format)}</span>
     </strong>

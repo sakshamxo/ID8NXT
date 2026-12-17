@@ -1,7 +1,7 @@
-import type { UsageResponse } from '@id8nxt/shared';
+import { trendSeries, worseningOnset, type UsageResponse } from '@id8nxt/shared';
 import { TriangleAlert, Check, Info } from 'lucide-react';
 import type { Ranked } from '../../types.js';
-import { show, rate, ms, ratio, trafficChange } from '../../lib/format.js';
+import { show, rate, ms, ratio, date, changePct } from '../../lib/format.js';
 export function DecisionLine({ view }: { view: UsageResponse }) {
   const lead = view.ranking[0];
   if (!lead)
@@ -17,7 +17,7 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
         {missing.length ? (
           <>
             <Info aria-hidden />
-            Insufficient data to assess {missing.map((r) => r.service).join(', ')}.
+            Not enough data to assess {missing.map((r) => r.service).join(', ')}.
           </>
         ) : (
           <>
@@ -30,6 +30,10 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
   }
   const { errors, latency } = lead.comparison;
   const reasons = lead.reasons;
+  const since = worseningOnset(
+    trendSeries(view.days, view.selection, view.cards.from, lead.service, reasons),
+    reasons,
+  );
   const primary = reasons.includes('errors') ? errors : latency;
   const same =
     reasons.length === 1 ||
@@ -38,19 +42,19 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
   const traffic = view.cards.matched.requests.changePct;
   const scope = view.selection.services.length === view.roster.length ? 'Fleet' : 'Selected';
   return (
-    <div role="status" className="decision alert">
-      <div className="call flex items-center gap-2">
+    <div role="status" className="decision alert bg-alert-soft border-alert-line">
+      <div className="call flex items-center gap-2 text-alert tracking-tight">
         <TriangleAlert size={20} aria-hidden />
         <strong>
           Investigate <span translate="no">{lead.service}</span>
         </strong>
       </div>
-      <div className="reason flex flex-wrap items-center">
+      <div className="reason flex flex-wrap items-center text-reason font-normal gap-y-2">
         {reasons.includes('errors') && (
           <span>
             Errors{' '}
             <b>
-              {show(errors.prior, (v) => rate(v, 2))} → {show(errors.current, (v) => rate(v, 2))}
+              {show(errors.prior, rate)} → {show(errors.current, rate)}
             </b>
             {!same && ' · worse ' + days(errors)}
           </span>
@@ -64,13 +68,23 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
             {!same && ' · worse ' + days(latency)}
           </span>
         )}
-        {same && (
+        {(same || since) && (
           <span>
-            Worse <b>{days(primary)}</b>
+            {since && (
+              <>
+                Worse since <b>{date(since)}</b>
+                {same && ' · '}
+              </>
+            )}
+            {same && (
+              <>
+                <b>{days(primary)}</b> worse
+              </>
+            )}
           </span>
         )}
         <span>
-          {scope} traffic <b>{trafficChange(traffic)}</b>
+          {scope} traffic <b>{traffic === null ? 'unavailable' : changePct(traffic)}</b>
         </span>
       </div>
     </div>

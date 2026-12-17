@@ -9,8 +9,10 @@ import {
   deltaMs,
   deltaPP,
   dollars,
-  peakMs,
+  ms,
   rate,
+  number,
+  missing,
   ratio,
   show,
 } from '../../lib/format.js';
@@ -50,7 +52,7 @@ export function KpiCards({ cards, weekDays }: { cards: UsageResponse['cards']; w
       title: 'Highest daily p95',
       icon: Clock3,
       value: o.peak?.p95_ms ?? null,
-      format: peakMs,
+      format: ms,
       match: m.peak,
       delta: deltaMs,
       coverage: c.latency,
@@ -66,25 +68,30 @@ export function KpiCards({ cards, weekDays }: { cards: UsageResponse['cards']; w
     },
   ];
   return (
-    <section aria-label="Weekly metrics" className="cards grid">
+    <section
+      aria-label="Weekly metrics"
+      className="cards grid grid-cols-2 lg:grid-cols-4 gap-section"
+    >
       {metrics.map(({ match, delta, coverage, note, ...card }) => {
         const expected = note ? weekDays : c.expected;
-        const context = [
-          note,
-          coverage < c.expected && ratio(coverage, c.expected) + ' observed',
-          match && match.pairs < expected && ratio(match.pairs, expected) + ' pairs',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        const comparison =
-          match?.delta == null
-            ? 'Insufficient comparison'
-            : show(match.prior, card.format) + ' → ' + show(match.current, card.format);
+        const observedGap = missing(c.expected - coverage);
+        const gap = match ? missing(expected - match.pairs) : '';
+        const context = [note, observedGap || gap].filter(Boolean).join(' · ');
+        const detail = card.format === count ? number : card.format;
+        const comparison = match
+          ? 'Matched prior → current: ' +
+            show(match.prior, detail) +
+            ' → ' +
+            show(match.current, detail) +
+            '. ' +
+            ratio(match.pairs, expected) +
+            ' weekday pairs.'
+          : '';
         const change =
           match?.delta == null
-            ? ''
+            ? 'Not enough data'
             : delta
-              ? delta(match.delta)
+              ? delta(match.delta) + ' vs prior week'
               : match.changePct === null
                 ? 'Zero baseline · ' + card.format(match.delta)
                 : changePct(match.changePct);

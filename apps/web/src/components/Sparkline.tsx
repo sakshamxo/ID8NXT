@@ -1,5 +1,6 @@
+import { sparkY } from '../lib/scale.js';
 import type { Chart } from '../types.js';
-export function Sparkline({ points: samples, label, min, max }: Chart) {
+export function Sparkline({ points: samples, label, max }: Chart) {
   if (!samples.some((s) => s.value !== null)) return <span>No readings</span>;
   const step = 150 / samples.length;
   const points = samples.map((s, i) =>
@@ -7,7 +8,7 @@ export function Sparkline({ points: samples, label, min, max }: Chart) {
       ? null
       : {
           x: (i + 0.5) * step,
-          y: max === min ? 16 : 27 - ((s.value - min) * 22) / (max - min),
+          y: sparkY(s.value, max),
           flag: s.flag,
         },
   );
@@ -17,7 +18,7 @@ export function Sparkline({ points: samples, label, min, max }: Chart) {
 
   return (
     <svg
-      className="spark"
+      className="w-full h-10 lg:h-spark motion-safe:animate-trace"
       role="img"
       aria-label={label}
       viewBox="0 0 150 32"
@@ -26,11 +27,11 @@ export function Sparkline({ points: samples, label, min, max }: Chart) {
       {samples.map(
         (d, i) =>
           d.weekend && (
-            <rect key={d.date} x={i * step} width={step} height="32" className="weekend" />
+            <rect key={d.date} x={i * step} width={step} height="32" className="fill-weekend" />
           ),
       )}
       <path
-        className="line"
+        className="stroke-accent"
         d={path}
         fill="none"
         vectorEffect="non-scaling-stroke"
@@ -42,7 +43,13 @@ export function Sparkline({ points: samples, label, min, max }: Chart) {
         (p, i) =>
           p &&
           (p.flag || (!points[i - 1] && !points[i + 1])) && (
-            <circle key={i} className={p.flag ? 'flagged' : 'point'} cx={p.x} cy={p.y} r="2.2" />
+            <circle
+              key={i}
+              className={p.flag ? 'flagged fill-flag' : 'fill-accent'}
+              cx={p.x}
+              cy={p.y}
+              r="2.2"
+            />
           ),
       )}
     </svg>

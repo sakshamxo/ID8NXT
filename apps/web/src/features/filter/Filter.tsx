@@ -36,15 +36,18 @@ export function Filter({
       }}
     >
       <button
-        className="filter-button flex items-center justify-between gap-3"
+        className="filter-button flex items-center justify-between gap-3 rounded-control font-medium bg-surface px-3.5 py-2 border border-control hover:bg-hover hover:text-accent hover:border-accent aria-expanded:bg-hover aria-expanded:text-accent aria-expanded:border-accent"
         type="button"
-        aria-label="Filter services"
-        aria-describedby="selection"
+        aria-labelledby="filter-label selection"
+
         aria-expanded={!!draft}
         aria-controls={draft ? 'service-options' : undefined}
         ref={trigger}
         onClick={() => setDraft(draft ? null : selected)}
       >
+        <span id="filter-label" className="sr-only">
+          Filter services
+        </span>
         <ListFilter size={18} aria-hidden />
         <span id="selection">
           {selected.length === roster.length
@@ -58,7 +61,7 @@ export function Filter({
       {draft && (
         <form
           id="service-options"
-          className="filter-options panel"
+          className="filter-options panel absolute end-0 top-full mt-1.5 max-h-[75dvh] overflow-auto overscroll-contain z-30 p-4 text-[.9rem]"
           onSubmit={(e) => {
             e.preventDefault();
             if (draft.length) {
@@ -70,17 +73,30 @@ export function Filter({
           <fieldset>
             <legend className="font-semibold">Filter services</legend>
             <div className="flex flex-wrap items-center justify-between">
-              <button type="button" onClick={() => setDraft(roster)}>
+              <button
+                type="button"
+                className="text-accent font-medium hover:underline"
+                onClick={() => setDraft(roster)}
+              >
                 Select all
               </button>
-              <button type="button" onClick={() => setDraft([])}>
+              <button
+                type="button"
+                className="text-accent font-medium hover:underline"
+                onClick={() => setDraft([])}
+              >
                 Clear all
               </button>
             </div>
             {roster.map((name) => (
-              <label key={name} className="flex items-center gap-3" translate="no">
+              <label
+                key={name}
+                className="flex items-center gap-3 rounded-action px-1.5 hover:bg-selected focus-within:bg-selected"
+                translate="no"
+              >
                 <input
                   type="checkbox"
+                  className="size-4 accent-accent shrink-0"
                   name="service"
                   value={name}
                   checked={draft.includes(name)}
@@ -93,7 +109,7 @@ export function Filter({
             ))}
           </fieldset>
           {!draft.length && (
-            <p role="status">
+            <p className="notice" role="status">
               No services selected. Choose at least one service to apply the filter.
             </p>
           )}

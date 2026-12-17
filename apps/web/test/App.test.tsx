@@ -36,14 +36,24 @@ it('shows the decision, four metrics, ranked services, gaps, and the entire audi
     '0.84% → 2.70%',
     '264 → 1,102',
     '7/7 days',
+    'Worse since Oct 21',
     'Fleet traffic flat',
   ])
     expect(decision).toContain(phrase);
   const metrics = screen.getAllByRole('article');
   expect(metrics).toHaveLength(4);
-  for (const [i, value] of ['10,454,127', '0.599%', '1,389', '$3,974.71'].entries())
+  for (const [i, value] of ['10.5M', '0.60%', '1,389', '$3,974.71'].entries())
     expect(metrics[i]?.textContent).toContain(value);
-  expect(metrics[0]?.textContent).toContain('55/56');
+  expect(metrics[0]?.textContent).toContain('flat');
+  expect(metrics[1]?.textContent).toContain('+0.28 pp vs prior week');
+  expect(metrics[3]?.textContent).toContain('+1.5%');
+  expect(
+    screen.getByRole('button', {
+      name: 'Requests comparison',
+      description: /55\/56 weekday pairs/,
+    }),
+  ).toBeTruthy();
+  expect(screen.queryByRole('tooltip')).toBeNull();
   expect(metrics[0]?.textContent).toContain('9,890,466 → 9,891,400');
   const names = within(table)
     .getAllByRole('rowheader')
@@ -63,7 +73,7 @@ it('shows the decision, four metrics, ranked services, gaps, and the entire audi
     '588,035',
     'collides with #146',
     'web-gateway ranges',
-    '-$130.28 withheld',
+    '−$130.28 withheld',
     '#37',
     '#113',
     'gap retained',
@@ -78,7 +88,7 @@ it('applies multiple services by URL without re-fetching or hiding held records'
   const fetch = mount('?service=search');
   await screen.findByRole('table');
   expect(screen.getAllByRole('rowheader')).toHaveLength(1);
-  const trigger = screen.getByRole('button', { name: 'Filter services' });
+  const trigger = screen.getByRole('button', { name: /Filter services/ });
   await user.click(trigger);
   await user.click(screen.getByText('Clear all'));
   expect(screen.getByText(/No services selected/)).toBeTruthy();
@@ -115,6 +125,16 @@ it('keeps insufficient evidence distinct from a clear result', async () => {
   const small = cleanSnapshot(records.slice(0, 8));
   mount('', usage(small, createUsageQuerySchema(small.bounds).parse({})));
   await screen.findByRole('table');
-  expect(screen.getByRole('status').textContent).toContain('Insufficient data');
+  expect(screen.getByRole('status').textContent).toContain('Not enough data');
   expect(screen.queryByText(/No service crossed/)).toBeNull();
+});
+
+it('reveals comparison details to keyboard users and dismisses on Escape', async () => {
+  const user = userEvent.setup();
+  mount();
+  const button = await screen.findByRole('button', { name: 'Requests comparison' });
+  await user.click(button);
+  expect(screen.getByRole('tooltip').textContent).toContain('9,890,466 → 9,891,400');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });
