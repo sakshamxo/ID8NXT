@@ -42,7 +42,7 @@ export function App() {
   const scoped = useUsage(filter.range, !!filter.range);
   const { data, isError, refetch, isFetching } = filter.range ? scoped : full;
   return (
-    <>
+    <div className="app">
       <a
         className="absolute left-2 top-2 z-50 -translate-y-[170%] bg-surface text-accent p-3 focus:translate-y-0"
         href="#main"
@@ -101,6 +101,6 @@ export function App() {
           <SkeletonBlock />
         )}
       </main>
-    </>
+    </div>
   );
 }
