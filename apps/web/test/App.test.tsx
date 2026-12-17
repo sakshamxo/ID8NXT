@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanSnapshot, createUsageQuerySchema, roster, usage } from '@id8nxt/shared';
 import records from '../../../data/service-usage.json' with { type: 'json' };
-import { App } from '../src/App.js';
+import { App } from '../src/app/App.js';
 
 const source = cleanSnapshot(records);
 const snapshot = usage(source, createUsageQuerySchema(source.bounds).parse({}));

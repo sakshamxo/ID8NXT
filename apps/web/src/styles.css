@@ -636,12 +636,10 @@ td {
   .quality ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  table,
-  tbody,
-  tr,
-  td,
-  th {
-    display: block;
+  .service-card {
+    border-top: 1px solid #e3e7ef;
+    text-align: right;
+    line-height: 1.35;
   }
   thead {
     position: absolute;
@@ -650,7 +648,7 @@ td {
     clip-path: inset(50%);
     overflow: hidden;
   }
-  tbody tr {
+  .service-card {
     height: auto;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -664,8 +662,10 @@ td {
   tr > :last-child {
     padding: 0;
   }
-  tbody th {
+  .service-card h3 {
     grid-area: service;
+    text-align: left;
+    font-weight: 600;
     font-size: 1rem;
   }
   .status-cell {
@@ -705,7 +705,7 @@ td {
   .spark {
     height: 2.4rem;
   }
-  td[data-title]::before {
+  [data-title]::before {
     content: attr(data-title);
     display: block;
     color: var(--sub);
@@ -765,7 +765,7 @@ td {
   .services-heading {
     padding: 0.8rem 1rem;
   }
-  tbody tr {
+  .service-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas: 'service status' 'requests spend' 'errors latency' 'etrend ltrend' 'notes notes';
     padding: 0.85rem 1rem;
@@ -886,7 +886,7 @@ td {
   }
 }
 @media (max-width: 17rem) {
-  tbody tr {
+  .service-card {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'service' 'status' 'requests' 'spend' 'errors' 'etrend' 'latency' 'ltrend' 'notes';
   }

@@ -1,18 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, History } from 'lucide-react';
-import { usageResponseSchema, usage, type UsageResponse, type Service } from '@id8nxt/shared';
-import { Filter, useServiceFilter } from './Filter.js';
-import { Overview } from './Overview.js';
-import { Services } from './Services.js';
-import { Quality } from './Quality.js';
-import { date, range } from './format.js';
-
-async function getSnapshot() {
-  const response = await fetch('/api/usage');
-  if (!response.ok) throw new Error('Usage unavailable');
-  return usageResponseSchema.parse(await response.json());
-}
-
+import { usage, type UsageResponse, type Service } from '@id8nxt/shared';
+import { useUsage } from '../hooks/useUsage.js';
+import { useServiceFilter } from '../hooks/useServiceFilter.js';
+import { Filter } from '../features/filter/Filter.js';
+import { DecisionLine } from '../features/overview/DecisionLine.js';
+import { KpiCards } from '../features/overview/KpiCards.js';
+import { ServiceTable } from '../features/services/ServiceTable.js';
+import { QualityStrip } from '../features/quality/QualityStrip.js';
+import { SkeletonBlock } from '../components/SkeletonBlock.js';
+import { date, range } from '../lib/format.js';
 function Dashboard({ data, selected }: { data: UsageResponse; selected: Service[] }) {
   const filtered = selected.length !== data.roster.length;
   const view = filtered
@@ -23,21 +19,17 @@ function Dashboard({ data, selected }: { data: UsageResponse; selected: Service[
     : data;
   return (
     <>
-      <Overview view={view} />
-      <Services view={view} />
-      <Quality data={data} />
+      <DecisionLine view={view} />
+      <KpiCards cards={view.cards} weekDays={view.ranking[0]?.week.coverage.expected ?? 0} />
+      <ServiceTable view={view} />
+      <QualityStrip data={data} />
     </>
   );
 }
 
 export function App() {
   const filter = useServiceFilter();
-  const { data, isError, refetch, isFetching } = useQuery({
-    queryKey: ['usage'],
-    queryFn: getSnapshot,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const { data, isError, refetch, isFetching } = useUsage();
   const cards = data?.cards;
   return (
     <>
@@ -68,7 +60,7 @@ export function App() {
               </span>
             </div>
           )}
-          <Filter {...filter} />
+          <Filter selected={filter.selected} apply={filter.apply} />
         </div>
       </header>
       <main id="main" className="shell" tabIndex={-1}>
@@ -88,16 +80,7 @@ export function App() {
         ) : data ? (
           <Dashboard data={data} selected={filter.selected} />
         ) : (
-          <div role="status" className="skeleton">
-            <span className="sr-only">Loading service health…</span>
-            <div className="panel" />
-            <div className="cards grid">
-              {Array.from({ length: 4 }, (_, i) => (
-                <div className="panel" key={i} />
-              ))}
-            </div>
-            <div className="panel" />
-          </div>
+          <SkeletonBlock />
         )}
       </main>
     </>
