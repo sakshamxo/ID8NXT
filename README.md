@@ -2,20 +2,19 @@
 
 ## Run it
 
-Run these commands from the repository root with Node.js ≥ 22.14.
+Use Node.js 22.14 or later. Run this command from the repository root.
 
 ```sh
-npm install
-npm start
+npm install && npm start
 ```
 
 Open [localhost:3000](http://localhost:3000). Run `npm test` in another terminal.
 
 ## What the page tells you
 
-The October 2026 snapshot ranks eight services and flags **search** as worsening since Oct 21.
-Comparing Oct 17–23 with Oct 24–30, its error rate rose from **0.84% to 2.70%** and its median daily p95 rose from **264 to 1,102 ms**.
-Search traffic fell 2.58% while matched traffic across all services stayed flat (+0.009%).
+In the October 2026 snapshot, **search needs attention** and the other seven services are stable.
+Search has worsened since Oct 21, with its error rate rising from **0.84% to 2.70%** and median daily p95 from **264 to 1,102 ms** between Oct 17–23 and Oct 24–30.
+Both metrics worsened on all seven matched days even as search requests fell **2.6%**.
 
 ## Data issues and what I did
 
@@ -33,18 +32,18 @@ Row numbers start at zero before sorting. See the [full audit](ANALYSIS.md).
 
 ## How the numbers work
 
-**Error rate** = 100 × sum(errors) / sum(requests) on rows with both counts. **Median daily p95** uses one service’s daily readings. The peak card shows the highest daily p95, never an average across services.
+**Error rate** is Σerrors / Σrequests, expressed as a percentage, using rows with both counts and positive requests. **Median daily p95** is the median of one service’s daily p95 readings. The peak card shows the highest single reading. I never average p95 across services.
 
-Cards show up to seven days of observed values. Changes pair valid readings for the same service and weekday one week apart. This matters because weekend traffic drops 41%. Ranges under 14 days show no weekly comparison.
+Cards show observed values for the last seven selected days, or fewer for shorter ranges. Coverage labels identify which week has missing data. Changes compare valid readings for the same service and weekday one week apart because weekend traffic drops about 41%. Ranges under 14 days show no weekly comparison.
 
-The [worsening rule](packages/shared/src/policy.ts) requires six or more valid pairs, at least four worse days and a weekly increase of at least 50% for the same metric. The increase must also reach 0.25 percentage points for error rate or 100 ms for median daily p95. Either metric can trigger the flag.
+The worsening rule in [policy.ts](packages/shared/src/policy.ts) requires six or more valid pairs, at least four worse days and a weekly increase of at least 50% for the same metric. The increase must also reach 0.25 percentage points for error rate or 100 ms for median daily p95. Either metric can trigger the flag.
 
 ## Architecture
 
 - `packages/shared` contains Zod schemas, cleaning, metrics and ranking.
 - `apps/api` uses Express 5 to clean the snapshot once at startup and serve `GET /api/usage`, `/healthz` and the built site.
 - `apps/web` uses Vite, React, strict TypeScript and Tailwind CSS.
-- TanStack Query caches API responses. URL parameters hold services, dates and search. React holds temporary UI state.
+- TanStack Query caches API responses. URL parameters hold services, dates and search. Search filters only the list. React holds temporary UI state.
 - Vitest, Supertest and Testing Library cover calculations, API and UI. GitHub Actions runs lint, typecheck, tests and build.
 
 ## Security and ops
