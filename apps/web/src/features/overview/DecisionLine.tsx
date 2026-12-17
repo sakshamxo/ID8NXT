@@ -75,6 +75,7 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
     history,
   );
   const traffic = comparisons(pairs, [lead.service]).requests.changePct;
+  const trafficChange = traffic === null ? 'unavailable' : changePct(traffic);
   return (
     <div role="status" className="decision alert bg-alert-soft border-alert-line">
       <div className="lg:shrink-0">
@@ -121,8 +122,8 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
           </span>
         )}
         <span>
-          {lead.service} traffic <b>{traffic === null ? 'unavailable' : changePct(traffic)}</b>
-          {traffic !== null && traffic <= 0 && ', so no rise in weekly load'}
+          {lead.service} traffic <b>{trafficChange}</b>
+          {traffic !== null && traffic < 0 && trafficChange !== 'flat' && ', so not a load problem'}
         </span>
       </div>
     </div>

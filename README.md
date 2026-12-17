@@ -2,19 +2,17 @@
 
 ## Run it
 
-Use Node.js 22.14 or later. Run this command from the repository root.
-
 ```sh
 npm install && npm start
 ```
 
-Open [localhost:3000](http://localhost:3000). Run `npm test` in another terminal.
+Run from the repository root with Node.js 22.14 or later. Open [localhost:3000](http://localhost:3000). Run `npm test` in another terminal.
 
 ## What the page tells you
 
 In the October 2026 snapshot, **search needs attention** and the other seven services are stable.
 Search has worsened since Oct 21, with its error rate rising from **0.84% to 2.70%** and median daily p95 from **264 to 1,102 ms** between Oct 17–23 and Oct 24–30.
-Both metrics worsened on all seven matched days even as search requests fell **2.6%**.
+Both metrics worsened on all seven matched days even as search requests fell **2.6%**, though weekly totals can hide short load spikes.
 
 ## Data issues and what I did
 

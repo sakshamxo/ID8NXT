@@ -48,14 +48,14 @@ it('shows the decision, four metrics, ranked services, gaps, and the entire audi
   const table = await screen.findByRole('table');
   expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/usage');
   const decision = screen.getByRole('status').textContent;
+  expect(decision).toMatch(/^1 needs attention · 7 stable/);
   for (const phrase of [
     'Investigate search',
     '0.84% → 2.70%',
     '264 → 1,102',
     '7/7 days',
     'Worse since Oct 21',
-    '1 needs attention · 7 stable',
-    'search traffic −2.6%',
+    'search traffic −2.6%, so not a load problem',
   ])
     expect(decision).toContain(phrase);
   expect(decision).not.toContain('Fleet traffic');
@@ -64,7 +64,8 @@ it('shows the decision, four metrics, ranked services, gaps, and the entire audi
   for (const [i, value] of ['10.5M', '0.60%', '1,389', '$3,974.71'].entries())
     expect(metrics[i]?.textContent).toContain(value);
   for (const i of [0, 1, 3]) {
-    expect(metrics[i]?.textContent).toContain('Prior week: 1 day missing');
+    const label = within(metrics[i]!).getByText('Prior week: 1 day missing');
+    expect(label.closest('[hidden], [role="tooltip"], .sr-only')).toBeNull();
     expect(metrics[i]?.textContent).not.toContain('This week:');
   }
   expect(metrics[2]?.textContent).not.toContain('missing');
@@ -177,7 +178,7 @@ it.each(['26', '24', '18'])(
     expect(cards).toHaveLength(4);
     expect(rows).toHaveLength(8);
     for (const el of [...cards, ...rows]) expect(el.textContent).toContain(message);
-    expect(screen.getByRole('status').textContent).toContain('8 not enough data');
+    expect(screen.getByRole('status').textContent).toMatch(/^8 not enough data/);
     expect(screen.getByRole('status').textContent).toContain(message);
     expect(screen.queryByText(/Stable|Worsening|vs prior week/)).toBeNull();
     expect(screen.queryByRole('button', { name: /comparison/ })).toBeNull();
@@ -222,9 +223,22 @@ it('shows fleet traffic when all services are stable', async () => {
   mount('?to=2026-10-14');
   await screen.findByRole('table');
   const banner = screen.getByRole('status').textContent;
-  expect(banner).toContain('All 8 stable');
+  expect(banner).toMatch(/^All 8 stable/);
   expect(banner).toContain('Fleet traffic');
   expect(banner).not.toContain('search traffic');
+});
+it('does not dismiss load when the flagged service has more requests', async () => {
+  const days = source.days.map((day) =>
+    day.service === 'search' && day.date >= snapshot.cards.from
+      ? { ...day, requests: day.requests! * 2, errors: day.errors! * 2 }
+      : day,
+  );
+  mount('', usage({ ...source, days }, snapshot.selection));
+  await screen.findByRole('table');
+  const banner = screen.getByRole('status').textContent;
+  expect(banner).toContain('search traffic +94.8%');
+  expect(banner).not.toContain('not a load problem');
+  expect(banner).not.toContain('Fleet traffic');
 });
 it('labels independent gaps in both weeks even when the same weekday is missing', async () => {
   const days = source.days.filter((d) => !(d.service === 'web-gateway' && d.date === '2026-10-26'));
