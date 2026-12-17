@@ -58,4 +58,8 @@ Keep `TRUST_PROXY=0` for direct connections so forged forwarding headers cannot 
 
 ## How I used Codex
 
-TODO
+I built this with Codex (GPT-6.3 Astra) in small steps and reviewed each one before moving on.
+
+- **Plan first.** I asked Codex to go through the data and suggest a plan without writing code. It found the data issues and suggested comparing each day with the same weekday the week before, which handles the missing gateway day better than my first idea, so I kept it. I pushed back where the plan drifted from the brief: it had made the service filter optional and the API had no filter parameters.
+- **Review each phase.** I ran the checks myself after every step and caught things it missed: dates hard-coded to October, a generic explanation for the mislabelled row, a rate limiter that could be bypassed with a fake proxy header (I tested it with 125 requests against a limit of 120), chart dots that stretched on wider screens, and labels that read like rule internals ("No trigger" became "Stable"). Each fix went in as its own commit with a test.
+- **After the Codex limit.** When I ran out of Codex credits, I fixed the desktop layout myself and used ChatGPT for the small Vercel config (`vercel.json` and `api/index.js`).
