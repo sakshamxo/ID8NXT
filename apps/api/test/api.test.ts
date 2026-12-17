@@ -186,6 +186,9 @@ it('serves health outside API throttling and generates a new ID per request', as
   await client.get('/healthz').expect(200, { status: 'ok' });
 });
 it('uses the same error contract for unknown paths and unsupported methods', async () => {
+  for (const path of ['/api', '/api/unknown', '/healthz/unknown']) {
+    checkError(await api.get(path).accept('html').expect(404), 'NOT_FOUND');
+  }
   checkError(await api.get('/api/unknown').expect(404), 'NOT_FOUND');
   checkError(await api.get('/other').expect(404), 'NOT_FOUND');
   checkError(await api.post('/api/usage').expect(405), 'METHOD_NOT_ALLOWED');

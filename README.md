@@ -1,10 +1,10 @@
 # ID8NXT service usage
 
-This phase provides the shared calculations and a read-only API for the October 1–30, 2026 historical snapshot. There is no web app yet. The API loads `data/service-usage.json` once at startup. There is no refresh, freshness check or built-in authentication. In production this internal tool would sit behind company SSO.
+The service health dashboard shows the priority decision, four weekly metrics, ranked services, daily trends and data quality for the October 1–30, 2026 historical snapshot. The API loads `data/service-usage.json` once at startup. There is no refresh, freshness check or built-in authentication. In production this internal tool would sit behind company SSO.
 
 ## Run locally
 
-Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. The start script builds both workspaces and runs one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening and statically imports the JSON for function bundling. The first and last observed dates define the query bounds at startup. The eight service names and regions are explicit configuration in `packages/shared/src/schema.ts`.
+Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. Open [Service health](http://localhost:3000). The start script builds shared, API and web, then serves the dashboard and API from one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening and statically imports the JSON for function bundling. The first and last observed dates define the query bounds at startup. The eight service names and regions are explicit configuration in `packages/shared/src/schema.ts`.
 
 | Environment    | Default | Meaning                                 |
 | -------------- | ------- | --------------------------------------- |
@@ -15,6 +15,14 @@ Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. T
 | TRUST_PROXY    | 0       | Ignore forwarded addresses by default.  |
 
 Keep `TRUST_PROXY=0` for local and direct connections. The limiter uses the socket address even if a client supplies `X-Forwarded-For`. Set `TRUST_PROXY=1` only in the Vercel environment, where the trusted proxy supplies the client address. Rate limits are per process and do not span function instances.
+
+## Dashboard
+
+Open the service selector, choose any combination and apply the filter. [Search and ledger](http://localhost:3000/?service=search,ledger) is a shareable example. The browser fetches and validates the full snapshot once. A filter recomputes the weekly cards and ranking locally with the shared functions. The quality strip still covers the whole file. Invalid URL filters reset to the full view with a notice.
+
+The charts share calendar dates and use independent vertical scales. Pale bands mark weekends. A dot marks a day that worsened against the prior weekday in a triggered metric. Gaps indicate unknown values. The decision line describes traffic across the current selection. “Flat” indicates that the matched percentage change rounds to zero at one decimal place.
+
+For hot reload, run `npm run dev:web` in a second terminal alongside `npm start`. Vite proxies `/api` to the Express port. Use the same `PORT` in both terminals if overriding the default. IBM Plex Sans is bundled locally. The SPA fallback handles HTML navigation outside the API and health routes.
 
 ## HTTP
 

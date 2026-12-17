@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express, { type RequestHandler, type Response, type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
@@ -106,7 +107,17 @@ export function createApp(settings: Config, source: Snapshot | null = snapshot) 
     res.setHeader('allow', 'GET, HEAD');
     fail(res, 405, 'METHOD_NOT_ALLOWED', 'Only GET and HEAD are supported.');
   });
-  app.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'Route not found.'));
+  const notFound: RequestHandler = (_req, res) => fail(res, 404, 'NOT_FOUND', 'Route not found.');
+  app.use(['/api', '/healthz'], notFound);
+  const webRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+  app.use(express.static(webRoot));
+  app.get('/{*path}', (req, res, next) => {
+    if (!req.get('accept')?.includes('text/html')) return next();
+    res.sendFile('index.html', { root: webRoot }, (err) => {
+      if (err) next('code' in err && err.code === 'ENOENT' ? undefined : err);
+    });
+  });
+  app.use(notFound);
   const handleError: ErrorRequestHandler = (err, req, res, next) => {
     if (res.headersSent) return next(err);
     req.log.error({ name: err instanceof Error ? err.name : 'Error' }, 'Request failed');

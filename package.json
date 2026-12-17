@@ -10,7 +10,8 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build -w @id8nxt/shared && npm run build -w @id8nxt/api",
+    "build": "npm run build -w @id8nxt/shared && npm run build -w @id8nxt/api && npm run build -w @id8nxt/web",
+    "dev:web": "npm run dev -w @id8nxt/web",
     "start": "npm run build && node apps/api/dist/listen.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

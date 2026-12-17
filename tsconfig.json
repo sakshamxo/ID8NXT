@@ -1,5 +1,15 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "paths": { "@id8nxt/shared": ["./packages/shared/src/index.ts"] } },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "vitest.config.ts"]
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": { "@id8nxt/shared": ["./packages/shared/src/index.ts"] }
+  },
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "apps/*/src",
+    "apps/*/test",
+    "apps/web/vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

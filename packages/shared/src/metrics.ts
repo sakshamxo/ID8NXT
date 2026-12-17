@@ -1,5 +1,5 @@
 import { policy } from './policy.js';
-import { shift, type Day, type Service } from './schema.js';
+import { calendar, shift, type Bounds, type Day, type Service } from './schema.js';
 
 const rateEligible = (r: Day) => r.requests !== null && r.requests > 0 && r.errors !== null;
 function rate(rows: Day[]) {
@@ -58,6 +58,43 @@ export function weekdayPairs(current: Day[], history: Day[]): Pair[] {
   return current.flatMap((row) => {
     const prior = lookup.get(row.service + shift(row.date, -policy.weekDays));
     return prior ? [{ current: row, prior }] : [];
+  });
+}
+
+// A flagged dot is a worse matched weekday contributing to a triggered weekly signal.
+export function trendSeries(
+  days: Day[],
+  range: Bounds,
+  weekStart: string,
+  service: Service,
+  flags: readonly ('errors' | 'latency')[],
+) {
+  const history = days.filter((d) => d.service === service);
+  const byDate = new Map(history.map((d) => [d.date, d]));
+  const dailyRate = (day: Day | undefined) => (day && rateEligible(day) ? rate([day]) : null);
+  return calendar(range.from, range.to).map((date) => {
+    const day = byDate.get(date);
+    const prior = date >= weekStart ? byDate.get(shift(date, -policy.weekDays)) : undefined;
+    const errors = dailyRate(day),
+      previous = dailyRate(prior);
+    const latency = day?.p95_ms ?? null;
+    const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+    return {
+      date,
+      weekend: weekday === 0 || weekday === 6,
+      errors: {
+        value: errors,
+        flag: flags.includes('errors') && errors !== null && previous !== null && errors > previous,
+      },
+      latency: {
+        value: latency,
+        flag:
+          flags.includes('latency') &&
+          latency !== null &&
+          prior?.p95_ms != null &&
+          latency > prior.p95_ms,
+      },
+    };
   });
 }
 

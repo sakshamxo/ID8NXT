@@ -18,6 +18,10 @@ export type Service = z.infer<typeof serviceSchema>;
 export const roster = serviceSchema.options;
 export const dateSchema = z.iso.date();
 export type Bounds = { from: string; to: string };
+export const serviceListSchema = z
+  .string()
+  .transform((s) => s.split(','))
+  .pipe(z.array(serviceSchema));
 
 export function createUsageQuerySchema(bounds: Bounds) {
   const snapshotDate = dateSchema.refine(
@@ -26,11 +30,7 @@ export function createUsageQuerySchema(bounds: Bounds) {
   );
   return z
     .strictObject({
-      service: z
-        .string()
-        .transform((s) => s.split(','))
-        .pipe(z.array(serviceSchema))
-        .optional(),
+      service: serviceListSchema.optional(),
       from: snapshotDate.optional(),
       to: snapshotDate.optional(),
     })
