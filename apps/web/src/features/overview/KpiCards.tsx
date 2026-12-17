@@ -1,5 +1,5 @@
 import { Activity, ChartNoAxesColumn, Clock3, Wallet, type LucideIcon } from 'lucide-react';
-import type { UsageResponse } from '@id8nxt/shared';
+import { summarize, type UsageResponse } from '@id8nxt/shared';
 import type { Format, Match } from '../../types.js';
 import { StatCard } from '../../components/StatCard.js';
 import {
@@ -25,7 +25,7 @@ type Metric = {
   format: Format;
   match: Match | null;
   delta?: Format;
-  coverage: number;
+  coverage: 'requests' | 'errorRate' | 'latency' | 'cost';
   note?: string;
 };
 export function KpiCards({ view }: { view: UsageResponse }) {
@@ -34,6 +34,14 @@ export function KpiCards({ view }: { view: UsageResponse }) {
   const comparable = hasTwoWeeks(view.selection);
   const { observed: o, matched: m } = cards;
   const c = o.coverage;
+  const priorDays = view.days.filter(
+    (day) => day.date >= cards.priorFrom && day.date <= cards.priorTo,
+  );
+  const prior = summarize(priorDays, c.expected).coverage;
+  // The peak delta compares only the current peak service with itself.
+  const peakPrior = priorDays.filter(
+    (day) => day.service === o.peak?.service && day.p95_ms !== null,
+  ).length;
   const metrics: Metric[] = [
     {
       title: 'Requests',
@@ -41,7 +49,7 @@ export function KpiCards({ view }: { view: UsageResponse }) {
       value: o.requests,
       format: count,
       match: m.requests,
-      coverage: c.requests,
+      coverage: 'requests',
     },
     {
       title: 'Error rate',
@@ -50,7 +58,7 @@ export function KpiCards({ view }: { view: UsageResponse }) {
       format: rate,
       match: m.errorRatePct,
       delta: deltaPP,
-      coverage: c.errorRate,
+      coverage: 'errorRate',
     },
     {
       title: 'Highest daily p95',
@@ -59,7 +67,7 @@ export function KpiCards({ view }: { view: UsageResponse }) {
       format: ms,
       match: m.peak,
       delta: deltaMs,
-      coverage: c.latency,
+      coverage: 'latency',
       note: o.peak ? o.peak.service + ' · ' + date(o.peak.date) : '',
     },
     {
@@ -68,7 +76,7 @@ export function KpiCards({ view }: { view: UsageResponse }) {
       value: o.costCents,
       format: dollars,
       match: m.costCents,
-      coverage: c.cost,
+      coverage: 'cost',
     },
   ];
   return (
@@ -77,10 +85,18 @@ export function KpiCards({ view }: { view: UsageResponse }) {
       className="cards grid grid-cols-2 lg:grid-cols-4 gap-section"
     >
       {metrics.map(({ match, delta, coverage, note, ...card }) => {
-        const expected = note ? weekDays : c.expected;
-        const observedGap = missing(c.expected - coverage);
-        const gap = comparable && match ? missing(expected - match.pairs) : '';
-        const context = [note, observedGap || gap].filter(Boolean).join(' · ');
+        const peak = coverage === 'latency';
+        const expected = peak ? weekDays : c.expected;
+        const currentGap = missing(c.expected - c[coverage]);
+        const priorGap =
+          comparable && match ? missing(expected - (peak ? peakPrior : prior[coverage])) : '';
+        const context = [
+          note,
+          currentGap && 'This week: ' + currentGap,
+          priorGap && 'Prior week: ' + priorGap,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         const detail = card.format === count ? number : card.format;
         const comparison =
           comparable && match

@@ -1,39 +1,61 @@
 import { hasTwoWeeks, shortWindowMessage } from '../../lib/viewModel.js';
-import { trendSeries, worseningOnset, type UsageResponse } from '@id8nxt/shared';
+import {
+  comparisons,
+  weekdayPairs,
+  trendSeries,
+  worseningOnset,
+  type UsageResponse,
+} from '@id8nxt/shared';
 import { TriangleAlert, Check, Info } from 'lucide-react';
 import type { Ranked } from '../../types.js';
-import { show, rate, ms, ratio, date, changePct } from '../../lib/format.js';
+import { show, rate, ms, ratio, date, changePct, number } from '../../lib/format.js';
+function statusCount(total: number, flagged: number, insufficient: number) {
+  const stable = total - flagged - insufficient;
+  if (stable === total && total > 1) return 'All ' + number(total) + ' stable';
+  return [
+    flagged && number(flagged) + (flagged === 1 ? ' needs attention' : ' need attention'),
+    stable && number(stable) + ' stable',
+    insufficient && number(insufficient) + ' not enough data',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function DecisionLine({ view }: { view: UsageResponse }) {
-  if (!hasTwoWeeks(view.selection))
-    return (
-      <p role="status" className="decision caution">
-        <Info aria-hidden />
-        {shortWindowMessage}
-      </p>
-    );
-  const lead = view.ranking[0];
+  const { ranking, cards } = view;
+  const lead = ranking[0];
   if (!lead)
     return (
       <p role="status" className="decision">
         No services selected.
       </p>
     );
-  if (lead.status !== 'worsening') {
-    const missing = view.ranking.filter((r) => r.status === 'insufficient');
+  const comparable = hasTwoWeeks(view.selection);
+  const flagged = comparable ? ranking.filter((r) => r.status === 'worsening').length : 0;
+  const missing = comparable ? ranking.filter((r) => r.status === 'insufficient') : ranking;
+  const summary = statusCount(ranking.length, flagged, missing.length);
+  if (!flagged) {
+    const scope = view.selection.services.length === view.roster.length ? 'Fleet' : 'Selected';
+    const traffic = cards.matched.requests.changePct;
     return (
-      <p className={'decision ' + (missing.length ? 'caution' : '')} role="status">
-        {missing.length ? (
-          <>
-            <Info aria-hidden />
-            Not enough data to assess {missing.map((r) => r.service).join(', ')}.
-          </>
-        ) : (
-          <>
-            <Check aria-hidden />
-            No service crossed a worsening threshold.
-          </>
+      <div className={'decision flex-wrap ' + (missing.length ? 'caution' : '')} role="status">
+        <strong className="inline-flex items-center gap-2">
+          {missing.length ? <Info aria-hidden /> : <Check aria-hidden />}
+          {summary}
+        </strong>
+        <span>
+          {!comparable
+            ? shortWindowMessage
+            : missing.length
+              ? 'Not enough data to assess ' + missing.map((r) => r.service).join(', ') + '.'
+              : 'No service crossed a worsening threshold.'}
+        </span>
+        {comparable && (
+          <span>
+            {scope} traffic <b>{traffic === null ? 'unavailable' : changePct(traffic)}</b>
+          </span>
         )}
-      </p>
+      </div>
     );
   }
   const { errors, latency } = lead.comparison;
@@ -47,15 +69,22 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
     reasons.length === 1 ||
     (errors.pairs === latency.pairs && errors.worseDays === latency.worseDays);
   const days = (s: Ranked['comparison']['errors']) => ratio(s.worseDays, s.pairs) + ' days';
-  const traffic = view.cards.matched.requests.changePct;
-  const scope = view.selection.services.length === view.roster.length ? 'Fleet' : 'Selected';
+  const history = view.days.filter((day) => day.service === lead.service);
+  const pairs = weekdayPairs(
+    history.filter((day) => day.date >= cards.from),
+    history,
+  );
+  const traffic = comparisons(pairs, [lead.service]).requests.changePct;
   return (
     <div role="status" className="decision alert bg-alert-soft border-alert-line">
-      <div className="call flex items-center gap-2 text-alert tracking-tight">
-        <TriangleAlert size={20} aria-hidden />
-        <strong>
-          Investigate <span translate="no">{lead.service}</span>
-        </strong>
+      <div className="lg:shrink-0">
+        <p className="text-sm text-reason">{summary}</p>
+        <div className="call flex items-center gap-2 text-alert tracking-tight">
+          <TriangleAlert size={20} aria-hidden />
+          <strong>
+            Investigate <span translate="no">{lead.service}</span>
+          </strong>
+        </div>
       </div>
       <div className="reason flex flex-wrap items-center text-reason font-normal gap-y-2">
         {reasons.includes('errors') && (
@@ -92,7 +121,8 @@ export function DecisionLine({ view }: { view: UsageResponse }) {
           </span>
         )}
         <span>
-          {scope} traffic <b>{traffic === null ? 'unavailable' : changePct(traffic)}</b>
+          {lead.service} traffic <b>{traffic === null ? 'unavailable' : changePct(traffic)}</b>
+          {traffic !== null && traffic <= 0 && ', so no rise in weekly load'}
         </span>
       </div>
     </div>

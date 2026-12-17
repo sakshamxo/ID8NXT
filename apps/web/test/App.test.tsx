@@ -54,13 +54,20 @@ it('shows the decision, four metrics, ranked services, gaps, and the entire audi
     '264 → 1,102',
     '7/7 days',
     'Worse since Oct 21',
-    'Fleet traffic flat',
+    '1 needs attention · 7 stable',
+    'search traffic −2.6%',
   ])
     expect(decision).toContain(phrase);
+  expect(decision).not.toContain('Fleet traffic');
   const metrics = screen.getAllByRole('article');
   expect(metrics).toHaveLength(4);
   for (const [i, value] of ['10.5M', '0.60%', '1,389', '$3,974.71'].entries())
     expect(metrics[i]?.textContent).toContain(value);
+  for (const i of [0, 1, 3]) {
+    expect(metrics[i]?.textContent).toContain('Prior week: 1 day missing');
+    expect(metrics[i]?.textContent).not.toContain('This week:');
+  }
+  expect(metrics[2]?.textContent).not.toContain('missing');
   expect(metrics[0]?.textContent).toContain('flat');
   expect(metrics[1]?.textContent).toContain('+0.28 pp vs prior week');
   expect(metrics[3]?.textContent).toContain('+1.5%');
@@ -116,6 +123,7 @@ it('applies multiple services by URL without re-fetching or hiding held records'
   expect(document.activeElement).toEqual(trigger);
   expect(location.search).toBe('?service=ledger,auth-api');
   expect(screen.getAllByRole('rowheader')).toHaveLength(2);
+  expect(screen.getByRole('status').textContent).toContain('All 2 stable');
   expect(screen.getByText('No service crossed a worsening threshold.')).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Data quality' }).textContent).toContain('#151');
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -169,6 +177,7 @@ it.each(['26', '24', '18'])(
     expect(cards).toHaveLength(4);
     expect(rows).toHaveLength(8);
     for (const el of [...cards, ...rows]) expect(el.textContent).toContain(message);
+    expect(screen.getByRole('status').textContent).toContain('8 not enough data');
     expect(screen.getByRole('status').textContent).toContain(message);
     expect(screen.queryByText(/Stable|Worsening|vs prior week/)).toBeNull();
     expect(screen.queryByRole('button', { name: /comparison/ })).toBeNull();
@@ -207,4 +216,41 @@ it('searches the list by region without changing the decision or quality strip',
   expect(screen.getAllByRole('rowheader')).toHaveLength(8);
   expect(location.search).toBe('');
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('shows fleet traffic when all services are stable', async () => {
+  mount('?to=2026-10-14');
+  await screen.findByRole('table');
+  const banner = screen.getByRole('status').textContent;
+  expect(banner).toContain('All 8 stable');
+  expect(banner).toContain('Fleet traffic');
+  expect(banner).not.toContain('search traffic');
+});
+it('labels independent gaps in both weeks even when the same weekday is missing', async () => {
+  const days = source.days.filter((d) => !(d.service === 'web-gateway' && d.date === '2026-10-26'));
+  mount('', usage({ ...source, days }, snapshot.selection));
+  await screen.findByRole('table');
+  const [requests] = screen.getAllByRole('article');
+  expect(requests?.textContent).toContain('This week: 1 day missing');
+  expect(requests?.textContent).toContain('Prior week: 1 day missing');
+});
+it('uses the flagged service’s paired requests and counts insufficient services separately', async () => {
+  const days = source.days.filter(
+    (d) =>
+      !(d.service === 'search' && d.date === '2026-10-17') &&
+      !(d.service === 'reports' && d.date >= '2026-10-29'),
+  );
+  mount('', usage({ ...source, days }, snapshot.selection));
+  await screen.findByRole('table');
+  const banner = screen.getByRole('status').textContent;
+  expect(banner).toContain('1 needs attention · 6 stable · 1 not enough data');
+  expect(banner).toContain('search traffic −1.8%');
+});
+it('labels a current-only week gap without implying the prior week is incomplete', async () => {
+  mount('?service=web-gateway&to=2026-10-23');
+  await screen.findByRole('table');
+  for (const card of screen.getAllByRole('article')) {
+    expect(card.textContent).toContain('This week: 1 day missing');
+    expect(card.textContent).not.toContain('Prior week:');
+  }
 });
