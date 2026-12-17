@@ -6,15 +6,15 @@ This phase provides the shared calculations and a read-only API for the October 
 
 Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. The start script builds both workspaces and runs one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening and statically imports the JSON for function bundling. The first and last observed dates define the query bounds at startup. The eight service names and regions are explicit configuration in `packages/shared/src/schema.ts`.
 
-| Environment    | Default | Meaning                                           |
-| -------------- | ------- | ------------------------------------------------- |
-| PORT           | 3000    | Listener port                                     |
-| LOG_LEVEL      | info    | Pino log level or silent                          |
-| API_RATE_LIMIT | 120     | Requests per IP per window, per process           |
-| API_WINDOW_MS  | 60000   | Rate limit window in milliseconds                 |
-| TRUST_PROXY    | 1       | Trusted proxy hops. Use 0 for direct connections. |
+| Environment    | Default | Meaning                                 |
+| -------------- | ------- | --------------------------------------- |
+| PORT           | 3000    | Listener port                           |
+| LOG_LEVEL      | info    | Pino log level or silent                |
+| API_RATE_LIMIT | 120     | Requests per IP per window, per process |
+| API_WINDOW_MS  | 60000   | Rate limit window in milliseconds       |
+| TRUST_PROXY    | 0       | Ignore forwarded addresses by default.  |
 
-The default assumes every request passes through one trusted proxy that sets the client address. Set `TRUST_PROXY=0` when running directly. Rate limits are per process and do not span function instances.
+Keep `TRUST_PROXY=0` for local and direct connections. The limiter uses the socket address even if a client supplies `X-Forwarded-For`. Set `TRUST_PROXY=1` only in the Vercel environment, where the trusted proxy supplies the client address. Rate limits are per process and do not span function instances.
 
 ## HTTP
 

@@ -159,10 +159,18 @@ describe('GET /api/usage', () => {
     checkError(await api.get('/api/usage?' + query).expect(400), 'INVALID_QUERY');
   });
 });
-it('trusts one proxy by default and limits the nearest forwarded IP', async () => {
-  const proxied = createApp({ ...quiet, API_RATE_LIMIT: 1 });
+it('ignores changing X-Forwarded-For headers for direct connections by default', async () => {
+  expect(quiet.TRUST_PROXY).toBe(0);
+  const direct = createApp({ ...quiet, API_RATE_LIMIT: 1 });
+  expect(direct.get('trust proxy')).toBe(0);
+  const client = request(direct);
+  await client.get('/api/usage').set('X-Forwarded-For', '192.0.2.1').expect(200);
+  const blocked = await client.get('/api/usage').set('X-Forwarded-For', '192.0.2.2').expect(429);
+  checkError(blocked, 'RATE_LIMITED');
+});
+it('limits the nearest forwarded IP when one trusted proxy is configured', async () => {
+  const proxied = createApp(configSchema.parse({ ...quiet, TRUST_PROXY: '1', API_RATE_LIMIT: 1 }));
   expect(proxied.get('trust proxy')).toBe(1);
-  expect(createApp(configSchema.parse({ TRUST_PROXY: '0' })).get('trust proxy')).toBe(0);
   const client = request(proxied);
   const get = (ip: string) => client.get('/api/usage').set('X-Forwarded-For', ip);
   await get('192.0.2.1, 198.51.100.1').expect(200);
