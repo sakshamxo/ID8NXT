@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import compression from 'compression';
 import express, { type RequestHandler, type Response, type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
@@ -7,20 +7,17 @@ import { pinoHttp } from 'pino-http';
 import {
   cleanSnapshot,
   usage,
-  usageQuerySchema,
+  createUsageQuerySchema,
   type Selection,
   type Snapshot,
   type UsageResponse,
 } from '@id8nxt/shared';
 import { config, type Config } from './config.js';
+import records from '../../../data/service-usage.json' with { type: 'json' };
 
 function loadSnapshot() {
   try {
-    const source = readFileSync(
-      new URL('../../../data/service-usage.json', import.meta.url),
-      'utf8',
-    );
-    const snapshot = cleanSnapshot(JSON.parse(source));
+    const snapshot = cleanSnapshot(records);
     if (snapshot.days.length) return snapshot;
   } catch {
     // Leave the process available for readiness checks without exposing file contents.
@@ -31,28 +28,41 @@ function loadSnapshot() {
 const snapshot = loadSnapshot();
 
 function fail(res: Response, status: number, code: string, message: string) {
+  res.set('Cache-Control', 'no-store');
   res.status(status).json({ error: { code, message, requestId: res.getHeader('x-request-id') } });
 }
 
-const validateQuery: RequestHandler = (req, res, next) => {
-  const parsed = usageQuerySchema.safeParse(req.query);
-  if (!parsed.success) {
-    fail(
-      res,
-      400,
-      'INVALID_QUERY',
-      'Use known comma-separated services and ordered ISO dates within the snapshot.',
-    );
-    return;
-  }
-  res.locals.selection = parsed.data;
-  next();
-};
+function validateQuery(source: Snapshot | null): RequestHandler {
+  const schema = source && createUsageQuerySchema(source.bounds);
+  return (req, res, next) => {
+    if (!schema) return next();
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      const fields = new Set<string>();
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === 'service' || field === 'from' || field === 'to') fields.add(field);
+        if (issue.code === 'unrecognized_keys') {
+          for (const key of issue.keys) {
+            const known = /^(service|from|to)\[/.exec(key);
+            fields.add(known?.[1] ?? 'unsupported parameter');
+          }
+        }
+      }
+      fail(res, 400, 'INVALID_QUERY', 'Invalid query fields: ' + [...fields].join(', ') + '.');
+      return;
+    }
+    res.locals.selection = parsed.data;
+    next();
+  };
+}
 
 export function createApp(settings: Config, source: Snapshot | null = snapshot) {
   const app = express();
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
+  app.set('trust proxy', settings.TRUST_PROXY);
+  app.set('etag', 'weak');
   app.use(
     pinoHttp({
       level: settings.LOG_LEVEL,
@@ -68,6 +78,7 @@ export function createApp(settings: Config, source: Snapshot | null = snapshot) 
     }),
   );
   app.use(helmet());
+  app.use(compression());
   app.use(
     '/api',
     rateLimit({
@@ -84,10 +95,11 @@ export function createApp(settings: Config, source: Snapshot | null = snapshot) 
     if (!source) return unavailable(res);
     res.json({ status: 'ok' });
   });
-  app.get('/api/usage', validateQuery, (_req, res) => {
+  app.get('/api/usage', validateQuery(source), (_req, res) => {
     if (!source) return unavailable(res);
     const selection: Selection = res.locals.selection;
     const result: UsageResponse = usage(source, selection);
+    res.set('Cache-Control', 'public, max-age=300');
     res.json(result);
   });
   app.all(['/healthz', '/api/usage'], (_req, res) => {

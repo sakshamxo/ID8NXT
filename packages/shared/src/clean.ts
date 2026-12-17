@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  bounds,
   calendar,
   costSchema,
   countSchema,
@@ -19,6 +18,60 @@ const fields = ['requests', 'errors', 'p95_ms', 'cost_usd'];
 const rawSchema = z.record(z.string(), z.unknown());
 type Candidate = { index: number; raw: z.infer<typeof rawSchema>; date: string; service: Service };
 const key = (service: Service, date: string) => service + '/' + date;
+
+function identityReason(
+  parsed: ReturnType<typeof identitySchema.safeParse>,
+  label: Service | undefined,
+) {
+  if (!parsed.success)
+    return 'invalid or missing ' + parsed.error.issues.map((i) => i.path[0] ?? 'row').join(', ');
+  if (!label) return 'unknown service';
+  const { service, region } = parsed.data;
+  const changes = [];
+  if (service.trim() !== label) changes.push('case');
+  if (service !== service.trim()) changes.push('whitespace');
+  const reasons = [];
+  if (changes.length) reasons.push(changes.join(' and ') + ' variant of ' + label);
+  if (region !== regions[label])
+    reasons.push('region mismatch for ' + label + ' (expected ' + regions[label] + ')');
+  return reasons.join(', ');
+}
+
+function inRange(value: unknown, observed: (number | null)[]) {
+  if (typeof value !== 'number') return false;
+  const values = observed.filter((x) => x !== null);
+  return values.length > 0 && value >= Math.min(...values) && value <= Math.max(...values);
+}
+
+// Only confirmed observations can supply evidence. This never changes a service key.
+function addCollisionEvidence(issue: Issue, days: Day[]) {
+  const canonical = days.find((d) => d.service === issue.service && d.date === issue.dates[0]);
+  if (!canonical) return;
+  issue.reason += ', collides with #' + canonical.index;
+  const raw = rawSchema.parse(issue.sources[0]!.raw);
+  const matches = roster.filter((service) => {
+    const observed = days.filter((day) => day.service === service);
+    return (
+      inRange(
+        raw.requests,
+        observed.map((d) => d.requests),
+      ) &&
+      inRange(
+        raw.errors,
+        observed.map((d) => d.errors),
+      ) &&
+      inRange(
+        raw.p95_ms,
+        observed.map((d) => d.p95_ms),
+      ) &&
+      inRange(
+        raw.cost_usd,
+        observed.map((d) => (d.costCents === null ? null : d.costCents / 100)),
+      )
+    );
+  });
+  if (matches.length) issue.reason += '; values fit ' + matches.join(', ') + ' ranges';
+}
 
 export function cleanSnapshot(input: unknown): Snapshot {
   const rows = z.array(z.unknown()).parse(input);
@@ -46,7 +99,7 @@ export function cleanSnapshot(input: unknown): Snapshot {
         service: label ?? null,
         dates: parsed.success ? [parsed.data.date] : [],
         fields,
-        reason: 'Unconfirmed service, date or region. Keep original identity for review.',
+        reason: identityReason(parsed, label),
         sources: [{ index, raw: row }],
       });
       return;
@@ -76,6 +129,9 @@ export function cleanSnapshot(input: unknown): Snapshot {
     });
   }
 
+  const dates = ordered.map((row) => row.date).sort();
+  if (!dates.length) throw new Error('No dated observations in snapshot');
+  const bounds = { from: dates[0]!, to: dates[dates.length - 1]! };
   for (const date of calendar(bounds.from, bounds.to)) {
     for (const service of roster) {
       const group = groups.get(key(service, date)) ?? [];
@@ -143,5 +199,8 @@ export function cleanSnapshot(input: unknown): Snapshot {
       });
     }
   }
-  return { days, issues };
+  for (const issue of issues) {
+    if (issue.code === 'identity' && issue.service) addCollisionEvidence(issue, days);
+  }
+  return { bounds, days, issues };
 }

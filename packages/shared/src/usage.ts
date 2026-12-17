@@ -1,5 +1,5 @@
 import { classify, byPriority, policy } from './policy.js';
-import { bounds, calendar, roster, shift, type Selection, type Snapshot } from './schema.js';
+import { calendar, roster, shift, type Selection, type Snapshot } from './schema.js';
 import {
   comparisons,
   peakComparison,
@@ -39,7 +39,7 @@ export function usage(snapshot: Snapshot, selection: Selection) {
     })
     .sort(byPriority);
   return {
-    snapshot: bounds,
+    snapshot: snapshot.bounds,
     roster,
     selection,
     days,

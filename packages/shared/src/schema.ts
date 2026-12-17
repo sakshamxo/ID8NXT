@@ -17,34 +17,47 @@ function regionsKeys() {
 export type Service = z.infer<typeof serviceSchema>;
 export const roster = serviceSchema.options;
 export const dateSchema = z.iso.date();
-export const bounds = { from: '2026-10-01', to: '2026-10-30' } as const;
+export type Bounds = { from: string; to: string };
 
-const snapshotDate = dateSchema.refine(
-  (d) => d >= bounds.from && d <= bounds.to,
-  'Date outside snapshot',
-);
-export const usageQuerySchema = z
-  .strictObject({
-    service: z
-      .string()
-      .transform((s) => s.split(','))
-      .pipe(z.array(serviceSchema))
-      .optional(),
-    from: snapshotDate.optional(),
-    to: snapshotDate.optional(),
-  })
-  .refine((q) => !q.from || !q.to || q.from <= q.to, 'Invalid date order')
-  .transform((q) => ({
-    services: roster.filter((s) => !q.service || q.service.includes(s)),
-    from: q.from ?? bounds.from,
-    to: q.to ?? bounds.to,
-  }));
-export type Selection = z.infer<typeof usageQuerySchema>;
+export function createUsageQuerySchema(bounds: Bounds) {
+  const snapshotDate = dateSchema.refine(
+    (d) => d >= bounds.from && d <= bounds.to,
+    'Date outside snapshot',
+  );
+  return z
+    .strictObject({
+      service: z
+        .string()
+        .transform((s) => s.split(','))
+        .pipe(z.array(serviceSchema))
+        .optional(),
+      from: snapshotDate.optional(),
+      to: snapshotDate.optional(),
+    })
+    .superRefine(({ from, to }, ctx) => {
+      if (
+        from &&
+        to &&
+        snapshotDate.safeParse(from).success &&
+        snapshotDate.safeParse(to).success &&
+        from > to
+      ) {
+        for (const field of ['from', 'to'])
+          ctx.addIssue({ code: 'custom', path: [field], message: 'Invalid date order' });
+      }
+    })
+    .transform((q) => ({
+      services: roster.filter((s) => !q.service || q.service.includes(s)),
+      from: q.from ?? bounds.from,
+      to: q.to ?? bounds.to,
+    }));
+}
+export type Selection = z.infer<ReturnType<typeof createUsageQuerySchema>>;
 
 export const identitySchema = z.object({
   service: z.string(),
   region: z.string(),
-  date: snapshotDate,
+  date: dateSchema,
 });
 export const countSchema = z.int().nonnegative();
 export const latencySchema = z.number().positive();
@@ -83,7 +96,7 @@ export const issueSchema = z.object({
   sources: z.array(z.object({ index: countSchema, raw: z.unknown() })),
 });
 export type Issue = z.infer<typeof issueSchema>;
-export type Snapshot = { days: Day[]; issues: Issue[] };
+export type Snapshot = { bounds: Bounds; days: Day[]; issues: Issue[] };
 
 export const errorSchema = z.object({
   error: z.object({ code: z.string(), message: z.string(), requestId: z.string() }),
@@ -96,6 +109,9 @@ export function shift(date: string, days: number) {
 }
 export function calendar(from: string, to: string) {
   const dates: string[] = [];
-  for (let d = from; d <= to; d = shift(d, 1)) dates.push(d);
+  for (let d = from; d <= to; d = shift(d, 1)) {
+    dates.push(d);
+    if (d === to) break;
+  }
   return dates;
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanSnapshot,
   usage,
-  usageQuerySchema,
+  createUsageQuerySchema,
   usageResponseSchema,
   shift,
   summarize,
@@ -19,8 +19,53 @@ const raw = JSON.parse(
 ) as Record<string, unknown>[];
 const before = structuredClone(raw);
 const snapshot = cleanSnapshot(raw);
+const usageQuerySchema = createUsageQuerySchema(snapshot.bounds);
 const view = usage(snapshot, usageQuerySchema.parse({}));
 const { days, issues, ranking, cards } = view;
+
+it('derives November bounds from a shifted canonical fixture, including gaps', () => {
+  const shifted = raw
+    .slice(0, 16)
+    .map((row, i) => ({ ...row, date: i < 8 ? '2026-11-03' : '2026-11-01' }));
+  const result = cleanSnapshot(shifted);
+  expect(result.bounds).toEqual({ from: '2026-11-01', to: '2026-11-03' });
+  expect(result.days).toHaveLength(16);
+  expect(result.issues.filter((i) => i.code === 'identity')).toEqual([]);
+  expect(result.issues.filter((i) => i.code === 'missing-day')).toHaveLength(8);
+  const query = createUsageQuerySchema(result.bounds);
+  expect(usage(result, query.parse({})).snapshot).toEqual(result.bounds);
+  expect(query.safeParse({ from: '2026-10-30' }).success).toBe(false);
+});
+
+it('distinguishes identity causes and retains their raw values', () => {
+  const variants = [
+    { ...raw[0], service: ' auth-api ' },
+    { ...raw[0], service: ' AUTH-api ' },
+    { ...raw[0], region: 'eu-west-1' },
+    { ...raw[0], service: 'unlisted' },
+  ];
+  const result = cleanSnapshot(variants);
+  const held = result.issues.filter((i) => i.code === 'identity');
+  expect(held.map((i) => i.reason)).toEqual([
+    'whitespace variant of auth-api',
+    'case and whitespace variant of auth-api',
+    'region mismatch for auth-api (expected ap-south-1)',
+    'unknown service',
+  ]);
+  expect(held.map((i) => i.sources[0]?.raw)).toEqual(variants);
+  expect(result.days).toHaveLength(0);
+});
+
+it('uses confirmed data for collision evidence regardless of source order', () => {
+  const candidate = { ...raw[0], service: ' Ledger ' };
+  const result = cleanSnapshot([candidate, raw[7], raw[0]]);
+  expect(result.issues.find((i) => i.code === 'identity')?.reason).toBe(
+    'case and whitespace variant of ledger, collides with #1; values fit auth-api ranges',
+  );
+  expect(result.days.map((d) => d.index)).toEqual([2, 1]);
+  const outside = cleanSnapshot([{ ...candidate, p95_ms: 99999 }, raw[7], raw[0]]);
+  expect(outside.issues.find((i) => i.code === 'identity')?.reason).not.toContain('values fit');
+});
 
 describe('October snapshot', () => {
   it('preserves source positions, input and the seven audit findings', () => {
@@ -72,6 +117,9 @@ describe('October snapshot', () => {
     });
   });
   it('quarantines #151, retains #146 and leaves a single gateway gap', () => {
+    expect(view.heldIssues.find((i) => i.code === 'identity')?.reason).toBe(
+      'case variant of payments-api, collides with #146; values fit web-gateway ranges',
+    );
     expect(view.heldIssues.find((i) => i.code === 'identity')?.sources).toEqual([
       { index: 151, raw: raw[151] },
     ]);

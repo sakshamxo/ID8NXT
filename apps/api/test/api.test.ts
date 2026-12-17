@@ -1,8 +1,9 @@
+import assert from 'node:assert/strict';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { errorSchema, usageResponseSchema, roster } from '@id8nxt/shared';
+import { cleanSnapshot, errorSchema, usageResponseSchema, roster } from '@id8nxt/shared';
 import { app, createApp } from '../src/app.js';
-import { configSchema } from '../src/config.js';
+import { config, configSchema } from '../src/config.js';
 
 const quiet = configSchema.parse({ LOG_LEVEL: 'silent' });
 const api = request(createApp(quiet));
@@ -15,6 +16,58 @@ function checkError(res: request.Response, code: string) {
 }
 
 describe('GET /api/usage', () => {
+  it('runs the exported app with silent logging', () => {
+    expect(config.LOG_LEVEL).toBe('silent');
+  });
+  it('uses the dates of the injected snapshot for defaults and validation', async () => {
+    const fixture = cleanSnapshot([
+      {
+        date: '2026-11-11',
+        service: 'ledger',
+        region: 'ap-south-1',
+        requests: 10,
+        errors: 1,
+        p95_ms: 123,
+        cost_usd: 1,
+      },
+    ]);
+    const client = request(createApp(quiet, fixture));
+    const res = await client.get('/api/usage').expect(200);
+    expect(res.body.snapshot).toEqual({ from: '2026-11-11', to: '2026-11-11' });
+    expect(res.body.selection).toEqual({ ...fixture.bounds, services: roster });
+    await client.get('/api/usage?from=2026-11-11&to=2026-11-11').expect(200);
+    await client.get('/api/usage?from=2026-10-01').expect(400);
+    await client.get('/api/usage?to=2026-11-12').expect(400);
+  });
+  it('compresses usage and revalidates the selected representation', async () => {
+    const res = await api.get('/api/usage').set('Accept-Encoding', 'gzip').expect(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(res.headers.vary).toContain('Accept-Encoding');
+    const etag = res.headers.etag;
+    assert.ok(etag);
+    const cached = await api.get('/api/usage').set('If-None-Match', etag).expect(304);
+    expect(cached.text).toBe('');
+    expect(cached.headers['cache-control']).toBe('public, max-age=300');
+    const filtered = await api
+      .get('/api/usage?service=ledger')
+      .set('If-None-Match', etag)
+      .expect(200);
+    expect(filtered.headers.etag).not.toBe(etag);
+  });
+  it.each([
+    ['service=privateValue', 'service'],
+    ['from=privateValue', 'from'],
+    ['to=privateValue', 'to'],
+    ['from=2026-10-10&to=2026-10-09', 'from, to'],
+    ['service[]=bad', 'service'],
+    ['service=bad&from=invalid&to=invalid', 'service, from, to'],
+    ['privateKey=privateValue', 'unsupported parameter'],
+  ])('names only the failing fields for %s', async (query, fields) => {
+    const res = await api.get('/api/usage?' + query).expect(400);
+    expect(res.body.error.message).toBe('Invalid query fields: ' + fields + '.');
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
   it('serves a historical snapshot with the complete roster and request IDs', async () => {
     const res = await request(app).get('/api/usage').expect(200);
     const data = usageResponseSchema.parse(res.body);
@@ -106,6 +159,16 @@ describe('GET /api/usage', () => {
     checkError(await api.get('/api/usage?' + query).expect(400), 'INVALID_QUERY');
   });
 });
+it('trusts one proxy by default and limits the nearest forwarded IP', async () => {
+  const proxied = createApp({ ...quiet, API_RATE_LIMIT: 1 });
+  expect(proxied.get('trust proxy')).toBe(1);
+  expect(createApp(configSchema.parse({ TRUST_PROXY: '0' })).get('trust proxy')).toBe(0);
+  const client = request(proxied);
+  const get = (ip: string) => client.get('/api/usage').set('X-Forwarded-For', ip);
+  await get('192.0.2.1, 198.51.100.1').expect(200);
+  await get('192.0.2.2, 198.51.100.1').expect(429);
+  await get('192.0.2.2, 198.51.100.2').expect(200);
+});
 it('serves health outside API throttling and generates a new ID per request', async () => {
   const client = request(createApp({ ...quiet, API_RATE_LIMIT: 1 }));
   const first = await client.get('/api/usage').expect(200);
@@ -130,6 +193,9 @@ it.each([
   { LOG_LEVEL: 'all' },
   { API_RATE_LIMIT: 0 },
   { API_WINDOW_MS: -1 },
+  { TRUST_PROXY: 'true' },
+  { TRUST_PROXY: '-1' },
+  { TRUST_PROXY: '' },
 ])('rejects bad config %j', (settings) => {
   expect(configSchema.safeParse(settings).success).toBe(false);
 });

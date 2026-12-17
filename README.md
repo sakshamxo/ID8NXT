@@ -4,14 +4,17 @@ This phase provides the shared calculations and a read-only API for the October 
 
 ## Run locally
 
-Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. The start script builds both workspaces and runs one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening. The runtime needs the JSON file at its repository-relative location.
+Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. The start script builds both workspaces and runs one Express process on port 3000 by default. `apps/api/src/app.ts` exports the app without listening and statically imports the JSON for function bundling. The first and last observed dates define the query bounds at startup. The eight service names and regions are explicit configuration in `packages/shared/src/schema.ts`.
 
-| Environment    | Default | Meaning                                 |
-| -------------- | ------- | --------------------------------------- |
-| PORT           | 3000    | Listener port                           |
-| LOG_LEVEL      | info    | Pino log level or silent                |
-| API_RATE_LIMIT | 120     | Requests per IP per window, per process |
-| API_WINDOW_MS  | 60000   | Rate limit window in milliseconds       |
+| Environment    | Default | Meaning                                           |
+| -------------- | ------- | ------------------------------------------------- |
+| PORT           | 3000    | Listener port                                     |
+| LOG_LEVEL      | info    | Pino log level or silent                          |
+| API_RATE_LIMIT | 120     | Requests per IP per window, per process           |
+| API_WINDOW_MS  | 60000   | Rate limit window in milliseconds                 |
+| TRUST_PROXY    | 1       | Trusted proxy hops. Use 0 for direct connections. |
+
+The default assumes every request passes through one trusted proxy that sets the client address. Set `TRUST_PROXY=0` when running directly. Rate limits are per process and do not span function instances.
 
 ## HTTP
 
@@ -20,6 +23,8 @@ Use Node 22.14+ and npm. Run `npm ci` then `npm start` at the repository root. T
 - [Filtered example](http://localhost:3000/api/usage?service=search,ledger&from=2026-10-24&to=2026-10-30) selects two services and seven dates. The service filter accepts a comma-separated list of exact roster names. Dates are inclusive ISO calendar days within the snapshot. Either bound can be omitted. Unknown keys, repeated parameters, invalid names, invalid dates and reversed ranges return 400.
 
 Every response includes `X-Request-Id`. Errors use `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`.
+
+Successful usage responses allow public caching for 300 seconds, support compression and return an ETag for conditional requests. Keep shared caches behind the company SSO boundary. Errors use `no-store`. Query validation names the failing fields without returning the supplied values.
 
 ### Reading a response
 
